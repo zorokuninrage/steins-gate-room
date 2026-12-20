@@ -1,0 +1,8 @@
+{
+  "name": "Remix Steins;Gate 3D Painted Scene Studio",
+  "description": "Interactive 3D painted-style scene studio for the Steins;Gate time travel explainer breakdown, featuring all 10 character-free environments built in the cartoon-shorts-kit aesthetic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
