@@ -15,20 +15,19 @@ import {
   createRoomPlaqueTex,
   createThesisPageTex,
 } from '../textures';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveHallwaySet {
-  scene: THREE.Scene;
+export interface InteractiveHallwaySet extends WorldZone {
   update: (mood: HallwayMoodId, elapsed: number) => void;
 }
 
-export function createHallwaySet(envMap: THREE.Texture | null): InteractiveHallwaySet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#18202c');
-  scene.fog = new THREE.Fog('#1f2836', 9.5, 27);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.24;
-  }
+export function createHallwaySet(_envMap: THREE.Texture | null): InteractiveHallwaySet {
+  const group = new THREE.Group();
+  group.name = 'RadioKaikan8FHallwayZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.hallway);
+  group.position.copy(anchor);
+  const scene = group;
 
   const b = new Builder();
   // Real-life photographic scuffed institutional office floor tiles (no synthetic GridHelper!)
@@ -606,22 +605,12 @@ export function createHallwaySet(envMap: THREE.Texture | null): InteractiveHallw
 
   inkOutline(scene, { width: 0.007, min: 0.8, max: 2.0 });
 
-  // --- 9. Blender-Grade Motivated Corridor Lighting (Optimized 6-Light Rig, Calibrated Shadow Bias — Zero Acne/Stall!) ---
-  const hemi = new THREE.HemisphereLight('#84a0c4', '#242934', 0.36);
-  scene.add(hemi);
-
+  // --- 9. Motivated 8F Corridor Practicals (Global Key & Hemi owned by SceneEngine) ---
   const rearDaylight = new THREE.SpotLight('#c0dcff', 4.6, 22.0, Math.PI * 0.34, 0.55, 1.25);
   rearDaylight.position.set(0, 2.45, -7.0);
   rearDaylight.target.position.set(0, 0.15, 2.2);
-  rearDaylight.castShadow = true;
-  rearDaylight.shadow.mapSize.set(1024, 1024);
-  rearDaylight.shadow.camera.near = 0.8;
-  rearDaylight.shadow.camera.far = 16.5;
-  rearDaylight.shadow.bias = -0.0003;
-  rearDaylight.shadow.normalBias = 0.045;
   scene.add(rearDaylight, rearDaylight.target);
 
-  // Subtle crimson horizon bounce tucked near the rear frosted window (no neon-red wall blotches or floor hotspot!)
   const crimsonAccent = new THREE.PointLight('#ff4622', 0.72, 6.8, 1.75);
   crimsonAccent.position.set(0, 1.35, -6.55);
   scene.add(crimsonAccent);
@@ -634,10 +623,17 @@ export function createHallwaySet(envMap: THREE.Texture | null): InteractiveHallw
   fireLight.position.set(0.22, 0.42, -0.32);
   scene.add(fireLight);
 
-  // Crisp 5200K institutional ceiling fluorescent cleanly illuminating the foreground steel fire doors, decals & panic bars
   const entryFluorFill = new THREE.PointLight('#d8eaff', 5.4, 11.5, 1.25);
   entryFluorFill.position.set(0.0, 2.18, 4.78);
   scene.add(entryFluorFill);
+
+  const localLights: THREE.Light[] = [
+    rearDaylight,
+    crimsonAccent,
+    taserLight,
+    fireLight,
+    entryFluorFill,
+  ];
 
   const update = (mood: HallwayMoodId, elapsed: number) => {
     const isLoophole = mood === 'loophole';
@@ -646,7 +642,6 @@ export function createHallwaySet(envMap: THREE.Texture | null): InteractiveHallw
     loopholeFxGroup.visible = isLoophole;
 
     if (isLoophole) {
-      // Smooth organic electric crackle & animated flame shader (zero harsh step-function strobe flicker!)
       const snap = 0.76 + 0.24 * Math.sin(elapsed * 12.0) * Math.cos(elapsed * 8.0);
       taserLight.intensity = 1.75 * snap;
       taserFlare.scale.setScalar(0.2 + 0.07 * snap);
@@ -691,5 +686,25 @@ export function createHallwaySet(envMap: THREE.Texture | null): InteractiveHallw
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'hallway',
+    group,
+    anchor,
+    localLights,
+    interiorGroup: group,
+    cullRadius: 55,
+    atmosphere: {
+      fogColor: '#1f2836',
+      fogNear: 12,
+      fogFar: 90,
+      keyColor: '#c0dcff',
+      keyIntensity: 1.4,
+      keyOffset: [0, 8, -12],
+      hemiSky: '#84a0c4',
+      hemiGround: '#242934',
+      hemiIntensity: 0.36,
+      shadowSpan: 18,
+    },
+    update,
+  };
 }

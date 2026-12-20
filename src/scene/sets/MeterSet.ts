@@ -8,10 +8,11 @@ import { contactShadow, getBlobTex } from '../../kit/sky';
 import { aiWoodMat, loadAkibaSkyTexture } from '../aiMaterials';
 import { buildDivergenceMeter, buildDrPepperCan } from '../propsLab';
 import type { MeterBackdropId, MeterModeId } from '../scenes';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveMeterSet {
-  scene: THREE.Scene;
-  update: (mode: MeterModeId, elapsed: number, backdrop?: MeterBackdropId) => void;
+export interface InteractiveMeterSet extends WorldZone {
+  update: (mode: MeterModeId, elapsed: number, backdrop?: MeterBackdropId, isolatedHero?: boolean) => void;
 }
 
 const CYCLE_NUMBERS = [
@@ -25,34 +26,37 @@ const CYCLE_NUMBERS = [
   '1.130205',
 ];
 
-export function createMeterSet(envMap: THREE.Texture | null): InteractiveMeterSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#141720');
-  scene.fog = new THREE.Fog('#141720', 1.8, 5.8);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.55;
-  }
+export function createMeterSet(_envMap: THREE.Texture | null): InteractiveMeterSet {
+  const group = new THREE.Group();
+  group.name = 'DivergenceMeterZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.meter);
+  group.position.copy(anchor);
+  const scene = group;
 
-  // Realistic AI-textured dark aged oak workbench
+  // Compact hero desk accessories (spare Nixie tube + screwdriver on Lab 2F bench)
   const envB = new Builder();
-  const deskMat = aiWoodMat(2.2, 1.4, '#b88f6b', 0.48, 0.022);
-  envB.box(3.4, 0.08, 1.9, deskMat, 0, -0.04, 0, 0.01);
-
-  // Spare unlit Nixie tube lying beside meter + brass screwdriver on dark oak bench
   const brass = paintedMetal('#d4a448', { rough: 0.25, metal: 0.85 });
   envB.cyl(0.024, 0.022, flatPaint('#2b282d', 0.65), -0.48, 0.024, 0.16, [0, 0.4, Math.PI / 2], 14);
   envB.cyl(0.008, 0.14, flatPaint('#a83228', 0.45), 0.46, 0.012, 0.14, [Math.PI / 2, 0, -0.52], 10);
   envB.cyl(0.003, 0.12, brass, 0.39, 0.012, 0.05, [Math.PI / 2, 0, -0.52], 8);
   scene.add(envB.done(true));
 
-  // Dark lab studio background props (hidden in Sunrise mode so golden morning sky fills the frame!)
+  // Isolated hero studio slab + backdrops (shown ONLY when Meter macro zone is active, hidden when viewing Lab wide shots!)
+  const deskSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.04, 1.2),
+    aiWoodMat(2.2, 1.4, '#b88f6b', 0.48, 0.022),
+  );
+  deskSlab.position.set(0, -0.022, 0);
+  deskSlab.receiveShadow = true;
+  scene.add(deskSlab);
+
   const darkBgB = new Builder();
   const bgSlate = flatPaint('#202432', 0.85);
   darkBgB.box(1.1, 0.9, 0.4, bgSlate, -1.3, 0.45, -1.6, 0.02);
   darkBgB.box(0.85, 0.65, 0.35, bgSlate, 1.15, 0.32, -1.5, 0.02);
   darkBgB.box(4.2, 2.4, 0.1, flatPaint('#181b26', 0.92), 0, 1.2, -2.5, 0);
   const darkBgGroup = darkBgB.done(true);
+  darkBgGroup.visible = false;
   scene.add(darkBgGroup);
 
   // Shot 7B Golden Morning Sunrise Akihabara Sky Backdrop + Warm Sun Glow + Drifting Golden Dust Motes
@@ -156,10 +160,7 @@ export function createMeterSet(envMap: THREE.Texture | null): InteractiveMeterSe
 
   inkOutline(scene, { width: 0.004, min: 0.8, max: 2.0 });
 
-  // Warm 2200K self-illuminated practicals + cool slate specular rim (or 3800K sunrise backlight)
-  const hemi = new THREE.HemisphereLight('#6b82ab', '#2e1d14', 0.45);
-  scene.add(hemi);
-
+  // Warm 2200K self-illuminated practicals (Global Hemi & Rim Key owned by SceneEngine)
   const warmKey = new THREE.PointLight('#ff8224', 2.4, 3.2, 1.6);
   warmKey.position.set(0.0, 0.24, 0.36);
   scene.add(warmKey);
@@ -168,11 +169,14 @@ export function createMeterSet(envMap: THREE.Texture | null): InteractiveMeterSe
   warmTop.position.set(0.0, 0.5, 0.08);
   scene.add(warmTop);
 
-  const slateRim = new THREE.DirectionalLight('#9ec2f5', 1.35);
-  slateRim.position.set(-1.5, 1.8, -1.4);
-  scene.add(slateRim);
+  const localLights: THREE.Light[] = [warmKey, warmTop, meter.amberLight];
 
-  const update = (mode: MeterModeId, elapsed: number, backdrop: MeterBackdropId = 'dark') => {
+  const update = (
+    mode: MeterModeId,
+    elapsed: number,
+    backdrop: MeterBackdropId = 'dark',
+    _isolatedHero = true,
+  ) => {
     let display = '1.048596';
     if (mode === 'alpha') {
       display = '0.571024';
@@ -195,32 +199,34 @@ export function createMeterSet(envMap: THREE.Texture | null): InteractiveMeterSe
     meter.amberLight.intensity = 1.85 * pulse;
 
     const isSunrise = backdrop === 'sunrise';
+    deskSlab.visible = true;
     darkBgGroup.visible = !isSunrise;
     sunriseGroup.visible = isSunrise;
     if (isSunrise) {
-      scene.background = new THREE.Color('#8e6442');
-      (scene.fog as THREE.Fog).color.set('#9c704c');
-      (scene.fog as THREE.Fog).near = 3.2;
-      (scene.fog as THREE.Fog).far = 9.5;
-      hemi.color.set('#e8be8c');
-      hemi.groundColor.set('#3d2818');
-      hemi.intensity = 0.44;
-      slateRim.color.set('#ffb864'); // 3800K golden morning sunrise rim
-      slateRim.intensity = 1.45;
       sunriseMotes.position.y = Math.sin(elapsed * 0.45) * 0.04;
       sunriseMotes.position.x = Math.cos(elapsed * 0.3) * 0.03;
-    } else {
-      scene.background = new THREE.Color('#141720');
-      (scene.fog as THREE.Fog).color.set('#141720');
-      (scene.fog as THREE.Fog).near = 1.8;
-      (scene.fog as THREE.Fog).far = 5.8;
-      hemi.color.set('#6b82ab');
-      hemi.groundColor.set('#2e1d14');
-      hemi.intensity = 0.45;
-      slateRim.color.set('#90b8f0');
-      slateRim.intensity = 1.15;
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'meter',
+    group,
+    anchor,
+    localLights,
+    interiorGroup: group,
+    cullRadius: 55,
+    atmosphere: {
+      fogColor: '#141720',
+      fogNear: 2.4,
+      fogFar: 18,
+      keyColor: '#9ec2f5',
+      keyIntensity: 1.35,
+      keyOffset: [-2.2, 2.4, -2.0],
+      hemiSky: '#6b82ab',
+      hemiGround: '#2e1d14',
+      hemiIntensity: 0.45,
+      shadowSpan: 8,
+    },
+    update,
+  };
 }

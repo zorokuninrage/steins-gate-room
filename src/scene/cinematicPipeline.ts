@@ -47,14 +47,21 @@ export function computeCameraClipPlanes(sceneId: SetKind, presetId: string): Cam
   if (sceneId === 'meter' || presetId === 'sub-watch' || presetId === 'hall-fire' || presetId === 'hall-taser') {
     return { near: 0.06, far: 65 };
   }
-  if (sceneId === 'lab' || sceneId === 'hallway' || sceneId === 'crosssection' || sceneId === 'subway') {
-    return { near: 0.18, far: 110 };
+  if (sceneId === 'hallway' || (sceneId === 'subway' && presetId !== 'sub-alley')) {
+    return { near: 0.18, far: 115 };
   }
-  if (sceneId === 'blackhole' || sceneId === 'worldline') {
-    return { near: 0.25, far: 420 };
+  if (sceneId === 'blackhole') {
+    return { near: 0.2, far: 140 };
   }
-  // Outdoor expansive sets (Akihabara & Yanabayashi Shrine)
-  return { near: 0.35, far: 420 };
+  if (sceneId === 'lab' || sceneId === 'crosssection' || presetId === 'sub-alley') {
+    // Interior/cutaway sets looking directly out onto the 1.2km Akihabara city & sky dome
+    return { near: 0.12, far: 2600 };
+  }
+  if (sceneId === 'worldline') {
+    return { near: 0.25, far: 2600 };
+  }
+  // Full-scale 1.2km outdoor city & Yanabayashi Shrine + 1800m horizon skyline + 2250m sky dome
+  return { near: 0.35, far: 2600 };
 }
 
 /** Returns calibrated ground-truth AO settings per Steins;Gate scene (disabled on cosmic/void sets). */
@@ -174,11 +181,12 @@ export function computeCinematicDofConfig(params: {
   }
 
   if (params.sceneId === 'akihabara' || params.sceneId === 'shrine') {
+    const isExpansiveCity = params.sceneId === 'akihabara' && safeFocus > 20;
     return {
       enabled: true,
       focus: safeFocus,
-      aperture: 0.00019,
-      maxblur: 0.0032,
+      aperture: isExpansiveCity ? 0.000035 : 0.00019,
+      maxblur: isExpansiveCity ? 0.0012 : 0.0032,
     };
   }
 

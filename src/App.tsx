@@ -18,6 +18,7 @@ import {
   type SubwayModeId,
 } from './scene/scenes';
 import type { SetKind } from './scene/shots';
+import type { CityMoodId, TransitionMode } from './scene/worldTypes';
 
 const INITIAL_SNAPSHOT: ExplorerSnapshot = {
   scene: SCENES[0],
@@ -27,8 +28,8 @@ const INITIAL_SNAPSHOT: ExplorerSnapshot = {
   meterMode: 'steinsgate',
   meterBackdrop: 'dark',
   blackHoleOverdrive: false,
-  akibaMood: 'afternoon',
-  akibaDivergenceHud: true,
+  akibaMood: 'twilight',
+  akibaDivergenceHud: false,
   crossSectionMode: 'active',
   shrineMood: 'daylight',
   subwayMode: 'jammed',
@@ -37,6 +38,12 @@ const INITIAL_SNAPSHOT: ExplorerSnapshot = {
   dofEnabled: true,
   steinerPulse: 0,
   worldlineShiftCount: 0,
+  cityMood: 'twilight',
+  transitionMode: 'fly',
+  isFlying: false,
+  isCityTour: false,
+  freeRoam: false,
+  crtFlash: 0,
 };
 
 export default function App() {
@@ -51,17 +58,27 @@ export default function App() {
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const engine = new SceneEngine(el, (nextSnap) => {
-      setSnap(nextSnap);
-    });
-    engineRef.current = engine;
+    let cancelled = false;
+    let engine: SceneEngine | null = null;
+    const id = window.setTimeout(() => {
+      if (cancelled) return;
+      engine = new SceneEngine(el, (nextSnap) => {
+        setSnap(nextSnap);
+      });
+      engineRef.current = engine;
+    }, 0);
     return () => {
-      engine.dispose();
+      cancelled = true;
+      window.clearTimeout(id);
+      if (engine) {
+        engine.dispose();
+        engine = null;
+      }
       engineRef.current = null;
     };
   }, []);
 
-  // Keyboard shortcuts: 1-9 switch scenes, H toggle UI, I toggle PBR/Cel Ink, R reset view
+  // Keyboard shortcuts: 1-9 switch/fly zones, H toggle UI, I toggle PBR/Cel Ink, D toggle DoF, R reset view
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -79,14 +96,17 @@ export default function App() {
       } else if (e.key === 'i' || e.key === 'I') {
         engine.setInkEnabled(!snap.inkEnabled);
       } else if (e.key === 'd' || e.key === 'D') {
-        engine.setDofEnabled(!snap.dofEnabled);
+        // Don't toggle DoF when pressing 'D' to strafe right in Free-Roam!
+        if (!snap.freeRoam) {
+          engine.setDofEnabled(!snap.dofEnabled);
+        }
       } else if (e.key === 'r' || e.key === 'R') {
         engine.resetView();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [snap.inkEnabled, snap.dofEnabled]);
+  }, [snap.inkEnabled, snap.dofEnabled, snap.freeRoam]);
 
   const handleSelectScene = useCallback((id: SetKind) => {
     engineRef.current?.selectScene(id);
@@ -124,6 +144,10 @@ export default function App() {
     engineRef.current?.setAkibaMood(mood);
   }, []);
 
+  const handleSetCityMood = useCallback((mood: CityMoodId) => {
+    engineRef.current?.setCityMood(mood);
+  }, []);
+
   const handleToggleAkibaHud = useCallback(() => {
     engineRef.current?.setAkibaDivergenceHud(!snap.akibaDivergenceHud);
   }, [snap.akibaDivergenceHud]);
@@ -151,6 +175,43 @@ export default function App() {
   const handleToggleDof = useCallback(() => {
     engineRef.current?.setDofEnabled(!snap.dofEnabled);
   }, [snap.dofEnabled]);
+
+  const handleSetTransitionMode = useCallback((mode: TransitionMode) => {
+    engineRef.current?.setTransitionMode(mode);
+  }, []);
+
+  const handleToggleCityTour = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (snap.isCityTour) {
+      engine.stopCityTour();
+    } else {
+      engine.startCityTour();
+    }
+  }, [snap.isCityTour]);
+
+  const handleToggleFreeRoam = useCallback(() => {
+    engineRef.current?.setFreeRoam(!snap.freeRoam);
+  }, [snap.freeRoam]);
+
+  const handleCopyCameraPreset = useCallback(async () => {
+    const preset = engineRef.current?.getCameraPreset();
+    if (!preset) return;
+    const text = JSON.stringify(preset);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback for restricted iframe clipboard contexts
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+  }, []);
 
   const handleExportPng = useCallback(async () => {
     const engine = engineRef.current;
@@ -189,6 +250,7 @@ export default function App() {
           onToggleBlackHoleOverdrive={handleToggleBlackHoleOverdrive}
           onTriggerWorldlineShift={handleTriggerWorldlineShift}
           onSetAkibaMood={handleSetAkibaMood}
+          onSetCityMood={handleSetCityMood}
           onToggleAkibaHud={handleToggleAkibaHud}
           onSetCrossSectionMode={handleSetCrossSectionMode}
           onSetShrineMood={handleSetShrineMood}
@@ -196,6 +258,10 @@ export default function App() {
           onSetHallwayMood={handleSetHallwayMood}
           onToggleInk={handleToggleInk}
           onToggleDof={handleToggleDof}
+          onSetTransitionMode={handleSetTransitionMode}
+          onToggleCityTour={handleToggleCityTour}
+          onToggleFreeRoam={handleToggleFreeRoam}
+          onCopyCameraPreset={handleCopyCameraPreset}
           onToggleAspect={() => setAspect((a) => (a === '16:9' ? '9:16' : '16:9'))}
           onToggleNotes={() => setShowNotes((v) => !v)}
           onToggleHideUi={() => setUiHidden((v) => !v)}

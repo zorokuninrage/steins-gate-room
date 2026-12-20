@@ -1,22 +1,33 @@
-// Museum-Grade Architectural HUD Overlay for the Steins;Gate Interactive 3D Scene Explorer (9 Scenes).
+// Museum-Grade Architectural HUD Overlay for the Unified 1.2km Akihabara Steins;Gate Studio (9 Zones).
 // Matte obsidian panels, crisp 1px amber hairlines, zero backdrop-blur over WebGL, zero static pill badges.
 import {
   Aperture,
   Camera,
+  Check,
+  Compass,
+  Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Flame,
+  Globe,
+  Loader2,
   Monitor,
+  Navigation,
   PenTool,
+  Play,
   RotateCcw,
+  Search,
   Smartphone,
   Sparkles,
+  Square,
   Sun,
   X,
   Zap,
 } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import type { ExplorerSnapshot } from '../scene/SceneEngine';
 import {
   SCENES,
@@ -30,6 +41,8 @@ import {
   type SubwayModeId,
 } from '../scene/scenes';
 import type { SetKind } from '../scene/shots';
+import { isDimensionalZone } from '../scene/worldCoords';
+import type { CityMoodId, TransitionMode } from '../scene/worldTypes';
 
 export type AspectMode = '16:9' | '9:16';
 
@@ -47,6 +60,7 @@ interface StudioOverlayProps {
   onToggleBlackHoleOverdrive: () => void;
   onTriggerWorldlineShift: () => void;
   onSetAkibaMood: (mood: AkibaMoodId) => void;
+  onSetCityMood: (mood: CityMoodId) => void;
   onToggleAkibaHud: () => void;
   onSetCrossSectionMode: (mode: CrossSectionModeId) => void;
   onSetShrineMood: (mood: ShrineMoodId) => void;
@@ -54,6 +68,10 @@ interface StudioOverlayProps {
   onSetHallwayMood: (mood: HallwayMoodId) => void;
   onToggleInk: () => void;
   onToggleDof: () => void;
+  onSetTransitionMode: (mode: TransitionMode) => void;
+  onToggleCityTour: () => void;
+  onToggleFreeRoam: () => void;
+  onCopyCameraPreset: () => Promise<void> | void;
   onToggleAspect: () => void;
   onToggleNotes: () => void;
   onToggleHideUi: () => void;
@@ -76,10 +94,11 @@ const METER_MODES: { id: MeterModeId; label: string }[] = [
   { id: 'cycling', label: 'Live Cycle' },
 ];
 
-const AKIBA_MOODS: { id: AkibaMoodId; label: string }[] = [
+const CITY_MOODS: { id: CityMoodId; label: string }[] = [
   { id: 'afternoon', label: 'Afternoon' },
-  { id: 'twilight', label: 'Dusk' },
-  { id: 'wwiii', label: 'WWIII / Erased' },
+  { id: 'golden', label: 'Golden' },
+  { id: 'twilight', label: 'Twilight' },
+  { id: 'wwiii', label: 'WWIII' },
 ];
 
 const CROSS_MODES: { id: CrossSectionModeId; label: string }[] = [
@@ -116,7 +135,7 @@ export function StudioOverlay({
   onSetMeterBackdrop,
   onToggleBlackHoleOverdrive,
   onTriggerWorldlineShift,
-  onSetAkibaMood,
+  onSetCityMood,
   onToggleAkibaHud,
   onSetCrossSectionMode,
   onSetShrineMood,
@@ -124,6 +143,10 @@ export function StudioOverlay({
   onSetHallwayMood,
   onToggleInk,
   onToggleDof,
+  onSetTransitionMode,
+  onToggleCityTour,
+  onToggleFreeRoam,
+  onCopyCameraPreset,
   onToggleAspect,
   onToggleNotes,
   onToggleHideUi,
@@ -131,9 +154,85 @@ export function StudioOverlay({
 }: StudioOverlayProps) {
   const { scene } = snap;
   const showAkibaNixieHud = snap.sceneId === 'akihabara' && snap.akibaDivergenceHud;
+  const [copiedPreset, setCopiedPreset] = useState(false);
+
+  // Live Google Search Grounding Field Dossier state (per-zone cache)
+  interface LoreSource {
+    title: string;
+    url: string;
+  }
+  interface LoreDossier {
+    text: string;
+    sources: LoreSource[];
+    queryLabel: string;
+  }
+  const [loreCache, setLoreCache] = useState<Partial<Record<SetKind, LoreDossier>>>({});
+  const [loreLoading, setLoreLoading] = useState(false);
+  const [loreError, setLoreError] = useState<string | null>(null);
+  const [loreQuery, setLoreQuery] = useState('');
+
+  const activeLore = loreCache[snap.sceneId];
+
+  const fetchGroundedLore = async (customQuery?: string) => {
+    setLoreLoading(true);
+    setLoreError(null);
+    const trimmed = customQuery?.trim() ?? '';
+    try {
+      const response = await fetch('/api/steinsgate-lore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sceneId: snap.sceneId,
+          sceneName: scene.name,
+          location: scene.location,
+          query: trimmed || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        text?: string;
+        sources?: LoreSource[];
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || `Search request failed (${response.status})`);
+      }
+      setLoreCache((prev) => ({
+        ...prev,
+        [snap.sceneId]: {
+          text: data.text ?? '',
+          sources: Array.isArray(data.sources) ? data.sources : [],
+          queryLabel: trimmed || `${scene.shortName} · Akihabara Canon`,
+        },
+      }));
+      if (trimmed) setLoreQuery('');
+    } catch (err) {
+      setLoreError(err instanceof Error ? err.message : 'Unable to reach live Google Search service.');
+    } finally {
+      setLoreLoading(false);
+    }
+  };
+
+  const handleLoreSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void fetchGroundedLore(loreQuery);
+  };
+
+  const handleCopyClick = async () => {
+    await onCopyCameraPreset();
+    setCopiedPreset(true);
+    window.setTimeout(() => setCopiedPreset(false), 1600);
+  };
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between overflow-hidden select-none">
+      {/* 2-Frame CRT Whiteout Flash during Lab <-> Black Hole PhoneWave Portal */}
+      {snap.crtFlash > 0.01 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-30 bg-[#e8f6ff]"
+          style={{ opacity: Math.min(0.96, snap.crtFlash) }}
+        />
+      )}
+
       {/* Subtle Reading Steiner Chromatic Ripple when toggling Lab into Beta World Line */}
       {snap.steinerPulse > 0.01 && (
         <div
@@ -145,7 +244,7 @@ export function StudioOverlay({
         />
       )}
 
-      {/* Akihabara Lower-Center Translucent 1.048596 Divergence Meter Overlay (Shot 5A) */}
+      {/* Akihabara Lower-Center Translucent 1.048596 Divergence Meter Overlay */}
       {showAkibaNixieHud && (
         <div
           className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center transition-all duration-300 ${
@@ -192,11 +291,17 @@ export function StudioOverlay({
             <div className="pointer-events-auto border-l-2 border-amber-400 bg-[#0a0c12]/92 px-3.5 py-2.5 shadow-xl ring-1 ring-white/[0.08]">
               <div className="flex items-center gap-2.5">
                 <span className="font-mono-tabular text-[11px] font-semibold tracking-[0.18em] text-amber-400">
-                  SCENE {scene.number} / 09
+                  ZONE {scene.number} / 09
                 </span>
                 <span className="h-3 w-[1px] bg-white/15" />
-                <span className="font-mono-tabular text-[10px] tracking-wider text-zinc-400 uppercase">
-                  {scene.pdfRef}
+                <span
+                  className={`font-mono-tabular text-[10px] tracking-wider uppercase ${
+                    isDimensionalZone(snap.sceneId) ? 'text-cyan-300' : 'text-zinc-400'
+                  }`}
+                >
+                  {isDimensionalZone(snap.sceneId)
+                    ? 'OTHER DIMENSION · CUT ONLY'
+                    : '1.2KM AKIHABARA WORLD'}
                 </span>
               </div>
               <h1 className="font-display mt-0.5 text-[17px] font-semibold tracking-wide text-zinc-50">
@@ -205,12 +310,104 @@ export function StudioOverlay({
               <p className="mt-0.5 text-[11px] text-zinc-400">
                 {scene.location}
                 <span className="mx-2 text-zinc-600">·</span>
-                <span className="text-zinc-500">Drag orbit · Scroll zoom · Right-drag pan</span>
+                <span className="text-zinc-500">
+                  {snap.freeRoam
+                    ? 'WASD move · Q/E altitude · Shift boost · Drag look'
+                    : 'Drag orbit · Scroll zoom · Right-drag pan'}
+                </span>
               </p>
             </div>
 
-            {/* Top-Right Studio Controls */}
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+            {/* Top-Right Studio & Unified City Controls */}
+            <div className="pointer-events-auto flex max-w-[740px] flex-wrap items-center justify-end gap-1.5">
+              {/* Fly / Cut Toggle */}
+              <div className="flex items-center overflow-hidden rounded border border-white/12 bg-[#0a0c12]/92">
+                <button
+                  type="button"
+                  onClick={() => onSetTransitionMode('fly')}
+                  title="Smooth C1 camera fly-throughs between zones"
+                  className={`flex cursor-pointer items-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                    snap.transitionMode === 'fly'
+                      ? 'bg-amber-500/22 text-amber-200'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  <Navigation className="h-3 w-3" />
+                  <span>Fly</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetTransitionMode('cut')}
+                  title="Instant hard cut between zones"
+                  className={`cursor-pointer border-l border-white/10 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                    snap.transitionMode === 'cut'
+                      ? 'bg-amber-500/22 text-amber-200'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Cut
+                </button>
+              </div>
+
+              {/* Continuous One-Take City Tour */}
+              <button
+                type="button"
+                onClick={onToggleCityTour}
+                title="Continuous one-take C1 fly-through across Akihabara"
+                className={`flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                  snap.isCityTour
+                    ? 'border-amber-400/80 bg-amber-500/24 text-amber-100'
+                    : 'border-white/12 bg-[#0a0c12]/92 text-zinc-200 hover:border-amber-400/50 hover:text-amber-100'
+                }`}
+              >
+                {snap.isCityTour ? (
+                  <Square className="h-3 w-3 fill-amber-400 text-amber-400" />
+                ) : (
+                  <Play className="h-3 w-3 text-amber-400" />
+                )}
+                <span>{snap.isCityTour ? 'Stop Tour' : 'City Tour'}</span>
+              </button>
+
+              {/* Free-Roam WASD + Q/E */}
+              <button
+                type="button"
+                onClick={onToggleFreeRoam}
+                title="Toggle Free-Roam drone flight (WASD + Q/E + Shift)"
+                className={`flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                  snap.freeRoam
+                    ? 'border-cyan-400/80 bg-cyan-500/20 text-cyan-200'
+                    : 'border-white/12 bg-[#0a0c12]/92 text-zinc-200 hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5 text-cyan-400" />
+                <span>Free-Roam</span>
+              </button>
+
+              {/* Global City Mood Selector */}
+              <div className="flex items-center overflow-hidden rounded border border-white/12 bg-[#0a0c12]/92">
+                {CITY_MOODS.map((m, idx) => {
+                  const active = snap.cityMood === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onSetCityMood(m.id)}
+                      className={`cursor-pointer px-2 py-1.5 text-[10.5px] font-medium transition-colors ${
+                        idx > 0 ? 'border-l border-white/10' : ''
+                      } ${
+                        active
+                          ? m.id === 'wwiii'
+                            ? 'bg-orange-600/30 text-orange-200'
+                            : 'bg-amber-500/22 text-amber-200'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={onToggleInk}
@@ -222,7 +419,7 @@ export function StudioOverlay({
                 }`}
               >
                 <PenTool className="h-3.5 w-3.5 text-amber-400" />
-                <span>{snap.inkEnabled ? 'Cel Ink' : 'Realistic PBR'}</span>
+                <span>{snap.inkEnabled ? 'Cel Ink' : 'PBR'}</span>
               </button>
 
               <button
@@ -236,7 +433,7 @@ export function StudioOverlay({
                 }`}
               >
                 <Aperture className="h-3.5 w-3.5 text-amber-400" />
-                <span>{snap.dofEnabled ? 'DoF On' : 'DoF Off'}</span>
+                <span>{snap.dofEnabled ? 'DoF' : 'DoF Off'}</span>
               </button>
 
               <button
@@ -255,12 +452,26 @@ export function StudioOverlay({
 
               <button
                 type="button"
+                onClick={handleCopyClick}
+                title="Copy current camera { pos, target, fov } JSON preset"
+                className="flex cursor-pointer items-center gap-1.5 rounded border border-white/12 bg-[#0a0c12]/92 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
+              >
+                {copiedPreset ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-zinc-400" />
+                )}
+                <span>{copiedPreset ? 'Copied' : 'Copy Preset'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onResetView}
                 title="Reset camera to active viewpoint (R)"
                 className="flex cursor-pointer items-center gap-1.5 rounded border border-white/12 bg-[#0a0c12]/92 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-zinc-400" />
-                <span>Reset View</span>
+                <span>Reset</span>
               </button>
 
               <button
@@ -283,17 +494,17 @@ export function StudioOverlay({
                 className="flex cursor-pointer items-center gap-1.5 rounded border border-amber-400/75 bg-[#12100d]/95 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 transition-colors hover:bg-amber-500/25 hover:text-amber-100"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Export PNG</span>
+                <span>PNG</span>
               </button>
             </div>
           </header>
 
-          {/* Optional Collapsible Scene Notes Drawer (closed by default) */}
+          {/* Optional Collapsible Scene Notes & Google Search Field Dossier Drawer */}
           {showNotes && (
-            <aside className="pointer-events-auto absolute top-20 right-4 z-20 w-[340px] max-w-[calc(100vw-2rem)] rounded border border-white/12 bg-[#0a0c12]/95 p-4 text-xs text-zinc-200 shadow-2xl">
+            <aside className="pointer-events-auto absolute top-24 right-4 z-20 max-h-[74vh] w-[372px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded border border-white/12 bg-[#0a0c12]/96 p-4 text-xs text-zinc-200 shadow-2xl">
               <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
                 <span className="font-mono-tabular text-[11px] font-semibold tracking-[0.16em] text-amber-400 uppercase">
-                  Scene {scene.number} · Production Sheet
+                  Zone {scene.number} · Master City Sheet
                 </span>
                 <button
                   type="button"
@@ -308,7 +519,7 @@ export function StudioOverlay({
               <div className="mt-3 space-y-2 border-t border-white/10 pt-2.5">
                 <div>
                   <span className="font-mono-tabular block text-[10px] tracking-wider text-zinc-500 uppercase">
-                    PDF Breakdown Reference
+                    Breakdown Reference
                   </span>
                   <p className="mt-0.5 text-[11px] text-zinc-200">{scene.pdfRef}</p>
                 </div>
@@ -323,13 +534,101 @@ export function StudioOverlay({
                     Navigation Shortcuts
                   </span>
                   <p className="mt-0.5 text-[11px] text-zinc-400">
-                    Keys <span className="font-mono-tabular text-zinc-200">1–9</span> switch scenes ·{' '}
-                    <span className="font-mono-tabular text-zinc-200">R</span> reset view ·{' '}
+                    Keys <span className="font-mono-tabular text-zinc-200">1–9</span> fly/cut zones ·{' '}
+                    <span className="font-mono-tabular text-zinc-200">WASD+Q/E</span> free-roam ·{' '}
+                    <span className="font-mono-tabular text-zinc-200">R</span> reset ·{' '}
                     <span className="font-mono-tabular text-zinc-200">I</span> PBR/Cel Ink ·{' '}
                     <span className="font-mono-tabular text-zinc-200">D</span> DoF ·{' '}
                     <span className="font-mono-tabular text-zinc-200">H</span> hide UI
                   </p>
                 </div>
+              </div>
+
+              {/* Live Google Search Grounding Field Dossier */}
+              <div className="mt-3.5 border-t border-amber-400/20 pt-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.14em] text-amber-300 uppercase">
+                    <Globe className="h-3 w-3 text-amber-400" />
+                    Akihabara Field Dossier
+                  </span>
+                  <span className="font-mono-tabular text-[9.5px] text-zinc-500">
+                    Google Search
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loreLoading}
+                  onClick={() => void fetchGroundedLore()}
+                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-amber-400/55 bg-amber-500/14 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 transition-colors hover:bg-amber-500/24 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {loreLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5 text-amber-400" />
+                  )}
+                  <span>
+                    {loreLoading
+                      ? 'Searching real Akihabara records…'
+                      : `Verify ${scene.shortName} Real Location & Canon`}
+                  </span>
+                </button>
+
+                <form onSubmit={handleLoreSubmit} className="mt-2 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={loreQuery}
+                    onChange={(e) => setLoreQuery(e.target.value)}
+                    placeholder="Ask about Radio Kaikan, FG204, Junk St…"
+                    className="min-w-0 flex-1 rounded border border-white/12 bg-[#12151f] px-2 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-amber-400/60 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loreLoading || loreQuery.trim().length === 0}
+                    className="cursor-pointer rounded border border-white/15 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-amber-400/50 hover:text-amber-200 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Ask
+                  </button>
+                </form>
+
+                {loreError && (
+                  <p className="mt-2 rounded border border-rose-500/35 bg-rose-950/40 px-2.5 py-1.5 text-[11px] leading-snug text-rose-200">
+                    {loreError}
+                  </p>
+                )}
+
+                {activeLore && (
+                  <div className="mt-2.5 rounded border border-white/10 bg-[#10131d] p-2.5">
+                    <span className="font-mono-tabular mb-1 block text-[9.5px] tracking-wider text-amber-300/80 uppercase">
+                      {activeLore.queryLabel}
+                    </span>
+                    <div className="whitespace-pre-line text-[11px] leading-relaxed text-zinc-200">
+                      {activeLore.text}
+                    </div>
+                    {activeLore.sources.length > 0 && (
+                      <div className="mt-2 border-t border-white/10 pt-2">
+                        <span className="font-mono-tabular mb-1 block text-[9px] tracking-wider text-zinc-500 uppercase">
+                          Verified Sources
+                        </span>
+                        <ul className="space-y-1">
+                          {activeLore.sources.map((src) => (
+                            <li key={src.url}>
+                              <a
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1 text-[10.5px] text-cyan-300 underline-offset-2 hover:text-cyan-200 hover:underline"
+                              >
+                                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">{src.title}</span>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </aside>
           )}
@@ -462,39 +761,18 @@ export function StudioOverlay({
                 )}
 
                 {snap.sceneId === 'akihabara' && (
-                  <>
-                    {AKIBA_MOODS.map((m) => {
-                      const active = snap.akibaMood === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => onSetAkibaMood(m.id)}
-                          className={`cursor-pointer rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
-                            active
-                              ? m.id === 'wwiii'
-                                ? 'border-orange-500/85 bg-orange-600/25 text-orange-200'
-                                : 'border-amber-400/75 bg-amber-500/20 text-amber-200'
-                              : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-100'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={onToggleAkibaHud}
-                      className={`font-mono-tabular flex cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
-                        snap.akibaDivergenceHud
-                          ? 'border-amber-400/75 bg-amber-500/20 text-amber-200'
-                          : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-100'
-                      }`}
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span>1.048596 HUD</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={onToggleAkibaHud}
+                    className={`font-mono-tabular flex cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
+                      snap.akibaDivergenceHud
+                        ? 'border-amber-400/75 bg-amber-500/20 text-amber-200'
+                        : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/25 hover:text-zinc-100'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>1.048596 HUD</span>
+                  </button>
                 )}
 
                 {snap.sceneId === 'crosssection' &&
@@ -589,32 +867,54 @@ export function StudioOverlay({
               </div>
             </div>
 
-            {/* Row 2: All 9 Explorable Scene Cards on One Sleek Responsive Row */}
+            {/* Row 2: All 9 Explorable Zone Cards on One Sleek Responsive Row */}
             <div className="grid grid-cols-3 gap-1 p-1.5 md:grid-cols-5 xl:grid-cols-9">
               {SCENES.map((item) => {
                 const active = item.id === snap.sceneId;
+                const dimensional = isDimensionalZone(item.id);
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onSelectScene(item.id)}
+                    title={
+                      dimensional
+                        ? `${item.name} — Other Dimension (instant Cut only)`
+                        : `${item.name} — Physical Akihabara City`
+                    }
                     className={`group relative flex cursor-pointer flex-col items-start rounded border px-2 py-1.5 text-left transition-all ${
                       active
-                        ? 'border-amber-400/75 bg-amber-500/14 text-zinc-50'
+                        ? dimensional
+                          ? 'border-cyan-400/75 bg-cyan-500/14 text-zinc-50'
+                          : 'border-amber-400/75 bg-amber-500/14 text-zinc-50'
                         : 'border-white/[0.07] bg-white/[0.025] text-zinc-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-zinc-100'
                     }`}
                   >
-                    {active && <span className="absolute inset-x-0 top-0 h-[2px] bg-amber-400" />}
+                    {active && (
+                      <span
+                        className={`absolute inset-x-0 top-0 h-[2px] ${
+                          dimensional ? 'bg-cyan-400' : 'bg-amber-400'
+                        }`}
+                      />
+                    )}
                     <div className="flex w-full items-center justify-between gap-1">
                       <span
                         className={`font-mono-tabular text-[9.5px] font-semibold tracking-wider ${
-                          active ? 'text-amber-400' : 'text-zinc-500 group-hover:text-zinc-400'
+                          active
+                            ? dimensional
+                              ? 'text-cyan-300'
+                              : 'text-amber-400'
+                            : 'text-zinc-500 group-hover:text-zinc-400'
                         }`}
                       >
                         {item.number}
                       </span>
-                      <span className="font-mono-tabular text-[9px] text-zinc-500">
-                        {item.presets.length}v
+                      <span
+                        className={`font-mono-tabular text-[9px] ${
+                          dimensional ? 'text-cyan-400/80' : 'text-zinc-500'
+                        }`}
+                      >
+                        {dimensional ? `CUT·${item.presets.length}v` : `${item.presets.length}v`}
                       </span>
                     </div>
                     <span className="font-display mt-0.5 w-full truncate text-[11.5px] font-semibold tracking-wide">

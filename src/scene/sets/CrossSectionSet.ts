@@ -9,62 +9,35 @@
 // Strictly zero characters.
 import * as THREE from 'three';
 import { inkOutline } from '../../kit/ink';
-import { Builder, Ropes, flatPaint, paintedMetal, ropeMat, roundedBox } from '../../kit/painted';
+import { Builder, Ropes, flatPaint, paintedMetal, ropeMat } from '../../kit/painted';
 import { contactShadow, getBlobTex } from '../../kit/sky';
 import {
   aiDarkBrickMat,
   aiHallwayTileMat,
   aiMetalMat,
-  aiSofaFabricMat,
   aiWallMat,
   aiWoodMat,
-  loadAkibaSkyTexture,
 } from '../aiMaterials';
-import {
-  buildChairWithLabCoat,
-  buildCrtWorkstation,
-  buildDaruOfficeChair,
-  buildDeskFlipPhone,
-  buildIbn5100,
-  buildPhoneWave,
-  buildStandingFan,
-  buildStorageRack,
-  buildTableClutter,
-  buildTimeLeapHeadset,
-  buildWallAccessories,
-} from '../propsLab';
-import {
-  buildBackWallDecor,
-  buildDuctTapedFloorCables,
-  buildLeftWindowCornerClutter,
-  buildReferenceFridgeAndCounter,
-  buildReferenceSofa,
-  buildStackedCardboardBoxes,
-  buildTatamiCoffeeTable,
-} from '../propsLabReference';
 import type { CrossSectionModeId } from '../scenes';
 import {
   createBillboardTex,
   createCrtStaticTex,
-  createLabPosterTex,
   createOscilloscopeTex,
   createPlainCardboardTex,
-  createWhiteboardTex,
 } from '../textures';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveCrossSectionSet {
-  scene: THREE.Scene;
+export interface InteractiveCrossSectionSet extends WorldZone {
   update: (mode: CrossSectionModeId, elapsed: number) => void;
 }
 
-export function createCrossSectionSet(envMap: THREE.Texture | null): InteractiveCrossSectionSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0c1018');
-  scene.fog = new THREE.Fog('#0c1018', 18, 42);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.26;
-  }
+export function createCrossSectionSet(_envMap: THREE.Texture | null): InteractiveCrossSectionSet {
+  const group = new THREE.Group();
+  group.name = 'Braun1FWorkshopZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.braun1F);
+  group.position.copy(anchor);
+  const scene = group;
 
   // Exact Room 201 vertical alignment!
   // 2F Room 201 spans x = -3.4 .. +7.1 (centerX = 1.85, width = 10.5m), z = -2.95 .. +2.15 (open front cutaway!)
@@ -82,17 +55,7 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
 
   const b = new Builder();
 
-  // Photorealistic PBR materials matching LabSet.ts 1:1 on 2F & anime Braun Tube Workshop on 1F!
-  const floorMat2F = aiWoodMat(5.2, 3.0, '#dbb993', 0.56, 0.022);
-  const plasterWall = aiWallMat(4.2, 1.8, '#dfd7c3', 0.94);
-  const plasterBackRoom = aiWallMat(3.2, 1.8, '#c8c3b4', 0.95);
   const concreteBeam = aiWallMat(3.4, 0.45, '#bcb5a4', 0.96);
-  const ceilingPlaster = aiWallMat(4.0, 3.0, '#b8b19e', 0.97);
-  const trimWood = aiWoodMat(2.0, 0.4, '#6d5038', 0.68, 0.014);
-  const genkanTile = flatPaint('#767b7e', 0.72);
-  const doorDark = aiWoodMat(1.2, 2.0, '#6a533e', 0.68);
-  const steelDoor = aiMetalMat(1, 2, '#696256', 0.52, 0.35);
-
   const shopFloor = aiHallwayTileMat(4.6, 2.6, '#6e757e');
   const shopWallWood = aiWoodMat(3.8, 1.6, '#7a5c42', 0.78, 0.024);
   const shopWallBrick = aiDarkBrickMat(3.4, 1.4, '#8c7e74');
@@ -132,7 +95,7 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
   // =================================================================================================
   b.box(W, 0.045, D, flatPaint('#9c9586', 0.9), X_CENTER, 2.6, Z_CENTER, 0.004); // 1F drywall ceiling lip (2.577..2.622)
   b.box(W - 0.15, 0.36, D - 0.55, flatPaint('#1a1816', 0.95), X_CENTER, 2.825, Z_CENTER - 0.27, 0.004); // recessed cavity (2.645..3.005)
-  b.box(W, 0.07, D, floorMat2F, X_CENTER, Y2 - 0.035, Z_CENTER, 0.006); // 2F Room 201 honey-oak floorboard (3.01..3.08)
+  // 2F floor slab is supplied directly by LabSet at Y = +3.08!
   // 17 Exposed Structural Timber Floor Joists cleanly framed inside the front cutaway lip (zero Z-fighting with cavity!)
   for (let i = 0; i < 17; i++) {
     const jx = -3.2 + i * 0.64;
@@ -246,249 +209,8 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
   b.box(0.46, 0.38, 0.38, flatPaint('#5a4738', 0.66), 6.0, 1.1, -2.32, 0.014);
   b.box(0.52, 0.3, 0.36, flatPaint('#a88459', 0.86), 6.25, 1.72, -2.35, 0.01);
 
-  // =================================================================================================
-  // 4. 2F EXACT 1:1 FUTURE GADGET LAB (ROOM 201 — IDENTICAL ARCHITECTURE TO LabSet.ts!)
-  // =================================================================================================
-  // Ceiling slab & exposed structural concrete perimeter ceiling beams (cleanly non-overlapping with back/side walls!)
-  b.box(W, 0.14, D, ceilingPlaster, X_CENTER, Y2 + 3.02, Z_CENTER, 0.008);
-  b.box(6.5, 0.28, 0.24, concreteBeam, -0.02, Y2 + 2.81, -2.74, 0.01);
-  b.box(0.24, 0.28, D - 0.18, concreteBeam, -3.2, Y2 + 2.81, Z_CENTER + 0.06, 0.01);
-  b.box(0.32, 0.28, D - 0.18, concreteBeam, 3.35, Y2 + 2.81, Z_CENTER + 0.06, 0.01);
-  b.box(0.4, 2.94, 0.38, concreteBeam, 3.35, Y2 + 1.47, -2.67, 0.012);
-  b.box(3.55, 0.28, 0.24, concreteBeam, 5.25, Y2 + 2.81, -2.74, 0.01);
-
-  // Back Wall of Lounge (z = -2.95) with recessed Genkan Entryway Opening (100% disjoint segments!)
-  b.box(0.36, 2.95, 0.14, plasterWall, -3.22, Y2 + 1.475, -2.95, 0.006); // x = -3.40..-3.04
-  b.box(0.85, 0.78, 0.14, plasterWall, -2.61, Y2 + 2.56, -2.95, 0.006); // x = -3.035..-2.185 (above genkan opening)
-  b.box(5.48, 2.95, 0.14, plasterWall, 0.56, Y2 + 1.475, -2.95, 0.006); // x = -2.18..+3.30
-  b.box(5.44, 0.11, 0.026, trimWood, 0.56, Y2 + 0.055, -2.865, 0.004);
-  b.box(0.34, 0.11, 0.026, trimWood, -3.22, Y2 + 0.055, -2.865, 0.004);
-
-  // Recessed Genkan Entryway Alcove behind Back Wall (exact LabSet.ts!)
-  b.box(0.98, 0.12, 1.32, genkanTile, -2.62, Y2 - 0.055, -3.56, 0.004);
-  b.box(0.98, 0.12, 1.32, ceilingPlaster, -2.62, Y2 + 2.38, -3.56, 0.004);
-  b.box(1.06, 2.42, 0.14, plasterBackRoom, -2.62, Y2 + 1.21, -4.22, 0.006);
-  b.box(0.12, 2.42, 1.32, plasterBackRoom, -3.12, Y2 + 1.21, -3.56, 0.006);
-  b.box(0.12, 2.42, 1.32, plasterBackRoom, -2.12, Y2 + 1.21, -3.56, 0.006);
-  b.box(0.055, 2.15, 0.18, trimWood, -3.06, Y2 + 1.075, -2.95, 0.005);
-  b.box(0.055, 2.15, 0.18, trimWood, -2.17, Y2 + 1.075, -2.95, 0.005);
-  b.box(0.96, 0.055, 0.18, trimWood, -2.615, Y2 + 2.18, -2.95, 0.005);
-  b.box(0.76, 2.02, 0.05, steelDoor, -2.64, Y2 + 1.02, -4.11, 0.008);
-  b.box(0.05, 1.98, 0.72, doorDark, -2.18, Y2 + 1.0, -3.48, 0.008);
-
-  // Left Wall (x = -3.4) with Large Venetian-Blind Daylight Window Cutout (100% disjoint piers/sill/header!)
-  b.box(0.14, 2.95, 0.79, plasterWall, -3.4, Y2 + 1.475, -2.475, 0.006); // back pier: z = -2.87..-2.08
-  b.box(0.14, 2.95, 1.07, plasterWall, -3.4, Y2 + 1.475, 1.515, 0.006); // front pier: z = +0.98..+2.05
-  b.box(0.14, 0.94, 3.05, plasterWall, -3.4, Y2 + 0.47, -0.55, 0.006); // under window: z = -2.075..+0.975
-  b.box(0.14, 0.44, 3.05, plasterWall, -3.4, Y2 + 2.73, -0.55, 0.006); // above window: z = -2.075..+0.975
-  b.box(0.026, 0.11, D - 0.18, trimWood, -3.315, Y2 + 0.055, Z_CENTER + 0.04, 0.004);
-  b.box(0.24, 0.055, 3.16, trimWood, -3.32, Y2 + 0.92, -0.55, 0.008);
-  b.box(0.18, 0.05, 3.16, trimWood, -3.35, Y2 + 2.51, -0.55, 0.006);
-  b.box(0.18, 1.53, 0.06, trimWood, -3.35, Y2 + 1.715, -2.08, 0.006);
-  b.box(0.18, 1.53, 0.06, trimWood, -3.35, Y2 + 1.715, 0.98, 0.006);
-  b.box(0.12, 1.53, 0.045, aiMetalMat(1, 1, '#989fa8', 0.42, 0.55), -3.37, Y2 + 1.715, -0.55, 0.005);
-
-  // Partition Stub + Back Development Room Walls (x = +3.35..+7.1, exact LabSet.ts!)
-  b.box(0.18, 2.95, 0.56, plasterWall, 3.35, Y2 + 1.475, -2.72, 0.006);
-  b.box(3.85, 2.95, 0.14, plasterBackRoom, 5.22, Y2 + 1.475, -2.95, 0.006);
-  b.box(0.14, 2.95, D, plasterBackRoom, 7.1, Y2 + 1.475, Z_CENTER, 0.006);
-  b.box(3.75, 0.11, 0.026, trimWood, 5.22, Y2 + 0.055, -2.87, 0.004);
-  b.box(0.026, 0.11, D, trimWood, 7.02, Y2 + 0.055, Z_CENTER, 0.004);
-  b.box(0.18, 0.055, 1.38, aiMetalMat(1, 1, '#a4abb5', 0.4, 0.6), 5.05, Y2 + 2.86, -0.35, 0.008);
-
-  // Back Dev Room Central Experiment Workbench (exact LabSet.ts: x = 5.28, z = -0.35!)
-  b.box(1.18, 0.065, 2.15, counterWood, 5.28, Y2 + 0.748, -0.35, 0.01);
-  for (const lx of [4.76, 5.8]) {
-    for (const lz of [-1.34, 0.64]) {
-      b.box(0.065, 0.72, 0.065, darkTimber, lx, Y2 + 0.36, lz, 0.006);
-    }
-  }
-  // Daru's Hacker Desk against Dev Room back wall (exact LabSet.ts: x = 5.12, z = -2.42!)
-  b.box(1.52, 0.055, 0.76, counterWood, 5.12, Y2 + 0.752, -2.42, 0.008);
-  for (const dx of [4.42, 5.82]) {
-    for (const dz of [-2.74, -2.1]) {
-      b.box(0.055, 0.72, 0.055, darkTimber, dx, Y2 + 0.36, dz, 0.006);
-    }
-  }
-  // Wooden shipping crate for the IBN 5100 in Dev Room
-  b.box(0.62, 0.56, 0.54, aiWoodMat(1.4, 1.2, '#8f6c48', 0.8), 6.26, Y2 + 0.28, 0.95, 0.01);
-
-  // Whiteboard aluminum frame & marker tray (exact LabSet.ts!)
-  b.box(2.1, 1.08, 0.04, aiMetalMat(1, 1, '#a4acb6', 0.38, 0.56), -0.15, Y2 + 1.78, -2.86, 0.008);
-  b.box(2.04, 0.036, 0.075, aiMetalMat(1, 1, '#848c96'), -0.15, Y2 + 1.23, -2.83, 0.006);
-
+  // 2F Room 201 sits directly above at Y = +3.08 via the unified LabSet zone — zero duplicate geometry!
   scene.add(b.done(true));
-
-  // =================================================================================================
-  // 5. POPULATE 2F WITH EXACT LabSet.ts ROOM 201 FURNISHINGS (100% MATCH WITH SCENE 01 & ANIME!)
-  // =================================================================================================
-  const room201 = new THREE.Group();
-  room201.position.y = Y2;
-  scene.add(room201);
-
-  // Left Venetian Blinds + Akihabara Exterior Sky Backing
-  const slatMat = flatPaint('#e4dfd2', 0.48);
-  for (let i = 0; i < 8; i++) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.01, 3.06), slatMat);
-    slat.position.set(-3.33, 2.44 - i * 0.068, -0.55);
-    slat.rotation.z = -0.35;
-    room201.add(slat);
-  }
-  const winGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.12, 1.62),
-    new THREE.MeshBasicMaterial({ map: loadAkibaSkyTexture(), color: '#fff3da' })
-  );
-  winGlow.rotation.y = Math.PI / 2;
-  winGlow.position.set(-3.46, 1.72, -0.55);
-  winGlow.userData.noInk = true;
-  room201.add(winGlow);
-
-  // Genkan Entryway Pulled-Left Cream Curtain
-  const ecMat = aiSofaFabricMat(1.2, 2.2, '#e2dac4');
-  ecMat.side = THREE.DoubleSide;
-  const ecMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 2.02), ecMat);
-  ecMesh.position.set(-2.85, 1.1, -2.91);
-  ecMesh.userData.noInk = true;
-  room201.add(ecMesh);
-
-  // Exact Room 201 Main Lounge props from propsLabReference.ts!
-  const leftCorner = buildLeftWindowCornerClutter();
-  leftCorner.position.set(-3.26, 0, 0.45);
-  room201.add(leftCorner);
-
-  const wallDecor = buildBackWallDecor();
-  wallDecor.position.set(0, 0, -2.875);
-  room201.add(wallDecor);
-
-  const wbSurface = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.02, 1.0),
-    new THREE.MeshStandardMaterial({ map: createWhiteboardTex('alpha'), roughness: 0.38, metalness: 0.05 })
-  );
-  wbSurface.position.set(-0.15, 1.78, -2.835);
-  wbSurface.userData.noInk = true;
-  room201.add(wbSurface);
-
-  // Exact Moss-Green 3-Seat Reference Sofa + Blanket + Teal Pillow + Upa Plushie!
-  const sofa = buildReferenceSofa();
-  sofa.group.position.set(-0.22, 0, -2.35);
-  room201.add(sofa.group);
-
-  // Exact Tatami Coffee Table with Teapot, Cups, Dr. Pepper & Chips!
-  const coffeeTable = buildTatamiCoffeeTable();
-  coffeeTable.position.set(-0.08, 0, -1.16);
-  room201.add(coffeeTable);
-
-  // Exact Sofa-Side Crate, Kitchen Counter, Weathered Vintage Fridge & Cardboard Box Tower!
-  const { fridgeBoxTower, sofaSideCrate } = buildStackedCardboardBoxes();
-  sofaSideCrate.position.set(1.06, 0, -2.46);
-  sofaSideCrate.rotation.y = -0.05;
-  room201.add(sofaSideCrate);
-
-  const fridgeAndCounter = buildReferenceFridgeAndCounter();
-  fridgeAndCounter.position.set(2.14, 0, -2.46);
-  room201.add(fridgeAndCounter);
-
-  fridgeBoxTower.position.set(2.84, 0, -1.96);
-  fridgeBoxTower.rotation.y = -0.06;
-  room201.add(fridgeBoxTower);
-
-  // Exact Duct-Taped Floor Cables snaking from Lounge into Dev Room!
-  room201.add(buildDuctTapedFloorCables());
-
-  // Cleanly tied-back overhead Partition Curtain framing the Lounge -> Dev Room doorway (leaves view 100% open!)
-  const partRod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.016, 0.016, 4.1, 10),
-    aiMetalMat(1, 1, '#949ca8', 0.35, 0.78)
-  );
-  partRod.rotation.x = Math.PI / 2;
-  partRod.position.set(3.35, 2.66, -0.35);
-  const drapeGather = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.16, 2.58, 12),
-    aiSofaFabricMat(1.4, 2.4, '#e3dac2')
-  );
-  drapeGather.position.set(3.35, 1.32, -2.38);
-  room201.add(partRod, drapeGather);
-
-  // Exact Room 201 Back Development Room Furnishings!
-  const devFluorTube = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.02, 1.28, 12),
-    new THREE.MeshBasicMaterial({ color: '#dff7f0' })
-  );
-  devFluorTube.rotation.x = Math.PI / 2;
-  devFluorTube.position.set(5.05, 2.81, -0.35);
-  devFluorTube.userData.noInk = true;
-  room201.add(devFluorTube);
-
-  // PhoneWave (#8) at EXACT LabSet.ts coordinate (x = 5.26, z = -0.26) — dead-aligned above 1F 42" CRT TV!
-  const phoneWave = buildPhoneWave();
-  phoneWave.group.position.set(BEAM_X, 0.78, BEAM_Z);
-  phoneWave.group.rotation.y = -Math.PI / 2;
-  room201.add(phoneWave.group);
-
-  const headset = buildTimeLeapHeadset();
-  const hStand = new THREE.Mesh(roundedBox(0.24, 0.09, 0.2, 0.012), aiMetalMat(1, 1, '#78808e', 0.48, 0.52));
-  hStand.position.set(5.2, 0.825, 0.3);
-  headset.group.position.set(5.2, 0.87, 0.3);
-  headset.group.rotation.y = -Math.PI / 2 + 0.25;
-  room201.add(hStand, headset.group);
-
-  const deskPhone = buildDeskFlipPhone();
-  deskPhone.group.position.set(5.16, 0.82, -0.82);
-  deskPhone.group.rotation.y = -1.75;
-  room201.add(deskPhone.group);
-
-  const clutter = buildTableClutter();
-  clutter.notebook.position.set(4.92, 0.78, 0.22);
-  clutter.notebook.rotation.y = -Math.PI / 2 + 0.18;
-  clutter.drPepper.position.set(4.86, 0.78, 0.46);
-  clutter.coolingFan.group.position.set(5.58, 0.78, 0.18);
-  clutter.coolingFan.group.rotation.y = -Math.PI / 2;
-  clutter.tools.position.set(5.25, 0, -0.35);
-  clutter.tools.rotation.y = -Math.PI / 2;
-  room201.add(clutter.notebook, clutter.drPepper, clutter.tools, clutter.coolingFan.group);
-
-  const daruChair = buildDaruOfficeChair();
-  daruChair.position.set(4.42, 0, -0.45);
-  daruChair.rotation.y = 1.25;
-  room201.add(daruChair);
-
-  const crt = buildCrtWorkstation();
-  crt.group.position.set(5.12, 0.78, -2.42);
-  room201.add(crt.group);
-
-  const ibn5100 = buildIbn5100();
-  ibn5100.position.set(6.26, 0.56, 0.95);
-  ibn5100.rotation.y = -2.15;
-  room201.add(ibn5100);
-
-  const storageRack = buildStorageRack();
-  storageRack.position.set(6.74, 0, -1.35);
-  storageRack.rotation.y = -Math.PI / 2;
-  room201.add(storageRack);
-
-  const { acUnit, corkboard } = buildWallAccessories();
-  acUnit.position.set(5.15, 2.55, -2.86);
-  corkboard.position.set(7.02, 1.72, 0.15);
-  corkboard.rotation.y = -Math.PI / 2;
-  room201.add(acUnit, corkboard);
-
-  const posterDev = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.72, 0.9),
-    new THREE.MeshStandardMaterial({ map: createLabPosterTex('alpha'), roughness: 0.82 })
-  );
-  posterDev.position.set(4.02, 1.78, -2.86);
-  posterDev.userData.noInk = true;
-  room201.add(posterDev);
-
-  const okabeChair = buildChairWithLabCoat();
-  okabeChair.position.set(5.62, 0, -1.68);
-  okabeChair.rotation.y = -0.35;
-  room201.add(okabeChair);
-
-  const standingFan = buildStandingFan();
-  standingFan.group.position.set(6.25, 0, -2.25);
-  standingFan.group.rotation.y = -0.82;
-  room201.add(standingFan.group);
 
   // --- 6. 1F Graphic Details: Oscilloscope Trace, Braun Tube Workshop Sign, Tungsten Bulbs & 42" Static Screen ---
   const scopeFace1F = new THREE.Mesh(
@@ -678,30 +400,18 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
 
   contactShadow(scene, BEAM_X, 0.005, BEAM_Z, 1.38, 0.74, 0.52);
   contactShadow(scene, 1.95, 0.005, -1.65, 1.45, 0.68, 0.48);
-  contactShadow(scene, -0.22, Y2 + 0.006, -2.35, 1.32, 0.56, 0.44);
-  contactShadow(scene, -0.08, Y2 + 0.006, -1.16, 0.88, 0.52, 0.42);
-  contactShadow(scene, 5.28, Y2 + 0.006, -0.35, 0.82, 1.25, 0.46);
 
   inkOutline(scene, { width: 0.009, min: 0.8, max: 2.0 });
 
-  // --- 8. Calibrated Dual-Story Motivated Lighting (Crisp 2F Whiteboard & Balanced PhoneWave Singularity!) ---
-  const hemi = new THREE.HemisphereLight('#687e9e', '#2c2219', 0.28);
-  scene.add(hemi);
-
-  // 1F Warm 3000K Tungsten Workshop Lights
+  // --- 8. 1F Warm Tungsten Workshop & 7000K CRT Electron Spill Practicals (Global Key owned by SceneEngine) ---
   const tungsten1 = new THREE.PointLight('#ff9e42', 4.8, 8.2, 1.4);
   tungsten1.position.set(-1.25, 1.85, -0.15);
   const tungsten2 = new THREE.PointLight('#ff9b3a', 4.6, 8.0, 1.4);
   tungsten2.position.set(2.0, 1.85, -0.15);
-  tungsten2.castShadow = true;
-  tungsten2.shadow.mapSize.set(1024, 1024);
-  tungsten2.shadow.bias = -0.0004;
-  tungsten2.shadow.normalBias = 0.035;
   const tungsten3 = new THREE.PointLight('#ff9c3e', 3.2, 6.8, 1.45);
   tungsten3.position.set(4.1, 1.85, -0.15);
   scene.add(tungsten1, tungsten2, tungsten3);
 
-  // 1F 7000K Cool-Blue CRT Screen Spill & Joist Electron Column Glow
   const crtSpillLight = new THREE.PointLight('#4ec2ff', 2.2, 6.4, 1.45);
   crtSpillLight.position.set(BEAM_X, 0.88, BEAM_Z + 1.45);
   const joistBeamLight = new THREE.PointLight('#5cd4ff', 1.8, 4.6, 1.45);
@@ -710,31 +420,20 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
   singularityLight.position.set(BEAM_X, Y2 + 1.05, BEAM_Z + 0.75);
   scene.add(crtSpillLight, joistBeamLight, singularityLight);
 
-  // 2F Room 201 Warm Afternoon Daylight — calibrated so FUTURE GADGET LABORATORY whiteboard stays 100% legible!
-  const labWindowLight = new THREE.SpotLight('#ffd294', 4.4, 12.5, Math.PI * 0.42, 0.62, 1.25);
-  labWindowLight.position.set(-3.1, Y2 + 1.85, 0.45);
-  labWindowLight.target.position.set(0.4, Y2 + 0.55, -1.65);
-  scene.add(labWindowLight, labWindowLight.target);
-
-  const labLoungeFill = new THREE.PointLight('#ffead0', 0.82, 8.8, 1.5);
-  labLoungeFill.position.set(0.25, Y2 + 2.42, 0.45);
-  const devRoomFluor = new THREE.PointLight('#c8f0e8', 1.05, 7.6, 1.5);
-  devRoomFluor.position.set(5.05, Y2 + 2.58, -0.35);
-  const cutawaySoftKey = new THREE.DirectionalLight('#ffdfb8', 0.42);
-  cutawaySoftKey.position.set(-4.5, 7.5, 6.5);
-  scene.add(labLoungeFill, devRoomFluor, cutawaySoftKey);
+  const localLights: THREE.Light[] = [
+    tungsten1,
+    tungsten2,
+    tungsten3,
+    crtSpillLight,
+    joistBeamLight,
+    singularityLight,
+  ];
 
   const update = (mode: CrossSectionModeId, elapsed: number) => {
     const active = mode === 'active';
     beamGroup.visible = active;
 
-    standingFan.blades.rotation.z = -elapsed * 12;
-    standingFan.head.rotation.y = Math.sin(elapsed * 0.75) * 0.4;
-    clutter.coolingFan.blades.rotation.z = -elapsed * 18;
-    headset.setSurge(active ? 0.35 : 0.08);
-
     if (active) {
-      // Smooth CRT electron hum (zero high-frequency 38 rad/s strobe flicker!)
       const hum = 0.96 + 0.04 * Math.sin(elapsed * 6.5);
       crtScreenMat.emissiveIntensity = 0.86 * hum;
       crtScreenMat.color.set('#b8e8ff');
@@ -755,7 +454,6 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
 
       singRing.rotation.z = elapsed * 3.5;
       singOrb.scale.setScalar(0.72 + 0.08 * Math.sin(elapsed * 6.5));
-      phoneWave.update(elapsed, 0.42, 1.6);
     } else {
       crtScreenMat.emissiveIntensity = 0.02;
       crtScreenMat.color.set('#1f262e');
@@ -763,9 +461,28 @@ export function createCrossSectionSet(envMap: THREE.Texture | null): Interactive
       crtSpillLight.intensity = 0.0;
       joistBeamLight.intensity = 0.0;
       singularityLight.intensity = 0.12;
-      phoneWave.update(elapsed, 0.02, 0.3);
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'crosssection',
+    group,
+    anchor,
+    localLights,
+    interiorGroup: group,
+    cullRadius: 55,
+    atmosphere: {
+      fogColor: '#222838',
+      fogNear: 90,
+      fogFar: 820,
+      keyColor: '#ffdfb8',
+      keyIntensity: 2.1,
+      keyOffset: [-8.5, 9.5, 9.5],
+      hemiSky: '#7892b4',
+      hemiGround: '#32261c',
+      hemiIntensity: 0.45,
+      shadowSpan: 18,
+    },
+    update,
+  };
 }

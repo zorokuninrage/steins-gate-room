@@ -1,13 +1,13 @@
 // Scene 04 — The World Line Rope (Refined Precision Fiber-Optic Bundle & Smooth Directional Strand Ignition).
-// Crisp, finely resolved inactive slate-blue fiber lines with custom GLSL traveling ignition waves along exact hero
-// World Line strands and a refined micro-arc jump (zero blinding bloom flare!).
+// Mounted inside the unified worldScene at (0, +240, 0) floating above the +150m stylized Akihabara cloud deck.
 import * as THREE from 'three';
 import { getBlobTex } from '../../kit/sky';
 import { clamp01, smoothstep } from '../shots';
 import { createTextSpriteTex } from '../textures';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveWorldLineSet {
-  scene: THREE.Scene;
+export interface InteractiveWorldLineSet extends WorldZone {
   triggerShift: () => void;
   update: (elapsed: number, dt: number) => void;
 }
@@ -44,9 +44,9 @@ function createHeroStrandMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uActive: { value: 0 }, // 0 = cool slate, 1 = glowing warm gold
-      uWaveFront: { value: 1.5 }, // 0..1.2 traveling ignition front radiating outward from jump nexus (u=0.5)
-      uFadeOut: { value: 0.0 }, // 0..1 cooling front radiating outward from nexus when leaving strand
+      uActive: { value: 0 },
+      uWaveFront: { value: 1.5 },
+      uFadeOut: { value: 0.0 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -69,15 +69,12 @@ function createHeroStrandMaterial(): THREE.ShaderMaterial {
       varying vec3 vNorm;
       varying vec3 vView;
       void main() {
-        float distFromNexus = abs(vUv.x - 0.5) * 2.0; // 0 at center nexus -> 1 at far ends
-        // Directional propagation mask: gold races outward along the exact strand from the jump point!
+        float distFromNexus = abs(vUv.x - 0.5) * 2.0;
         float litWave = smoothstep(uWaveFront + 0.08, uWaveFront - 0.14, distFromNexus);
         float coolMask = smoothstep(uFadeOut - 0.12, uFadeOut + 0.10, distFromNexus);
         float heat = clamp(uActive * litWave * coolMask, 0.0, 1.0);
 
-        // Subtle traveling shimmer along the active fiber
         float shimmer = 0.88 + 0.12 * sin(vUv.x * 38.0 - uTime * 5.2);
-        // Leading edge highlight right at the propagating ignition front (controlled, never blows out!)
         float frontHighlight = exp(-pow((distFromNexus - uWaveFront) * 14.0, 2.0)) * uActive * step(uWaveFront, 1.15);
 
         vec3 slate = vec3(0.24, 0.44, 0.70);
@@ -96,15 +93,49 @@ function createHeroStrandMaterial(): THREE.ShaderMaterial {
 }
 
 export function createWorldLineSet(): InteractiveWorldLineSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#060913');
-  scene.fog = new THREE.Fog('#060913', 10, 28);
+  const group = new THREE.Group();
+  group.name = 'zone-worldline';
+  group.position.set(
+    WORLD_ANCHORS.worldline[0],
+    WORLD_ANCHORS.worldline[1],
+    WORLD_ANCHORS.worldline[2]
+  );
+
+  // Enclosed Attractor Field Other-Dimension deep cosmic void sphere (completely isolated from Akihabara city)
+  const dimVoidDome = new THREE.Mesh(
+    new THREE.SphereGeometry(54, 28, 18),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vDir;
+        void main() {
+          float y = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
+          vec3 deep = vec3(0.022, 0.035, 0.068);
+          vec3 mid = vec3(0.045, 0.078, 0.145);
+          vec3 horizon = vec3(0.065, 0.115, 0.210);
+          float band = exp(-abs(vDir.y) * 4.5);
+          vec3 col = mix(deep, mid, y * 0.65) + horizon * band * 0.45;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
+  dimVoidDome.userData.noInk = true;
+  group.add(dimVoidDome);
 
   const blobTex = getBlobTex();
   const ropeGroup = new THREE.Group();
-  scene.add(ropeGroup);
+  group.add(ropeGroup);
 
-  // ~185 crisp hairline slate-blue inactive World Line fibers with clean spacing
   const coolBright = new THREE.LineBasicMaterial({
     color: '#6ca8e6',
     transparent: true,
@@ -133,7 +164,6 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     ropeGroup.add(line);
   }
 
-  // 12 ultra-fine translucent volumetric glass-fiber threads for crisp 3D depth without hazy bloom
   const ribbonMat = new THREE.MeshBasicMaterial({
     color: '#487ec2',
     transparent: true,
@@ -149,7 +179,6 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     ropeGroup.add(tube);
   }
 
-  // Four distinct exact hero World Line strands (Alpha, Beta, Gamma, Steins;Gate) with razor-sharp fiber radius!
   const heroCurves = [
     buildStrandCurve(0.12, 0.25, 0.44, 0.36, -0.26),
     buildStrandCurve(0.13, 1.55, 0.44, 0.4, 0.02),
@@ -167,7 +196,6 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     return { curve, mat };
   });
 
-  // Refined precision micro-arc line connecting old strand -> new strand during a World Line jump (no huge blinding flare!)
   const arcGeo = new THREE.BufferGeometry();
   const arcPts = new Float32Array(12 * 3);
   arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPts, 3));
@@ -180,9 +208,8 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
   });
   const jumpArc = new THREE.Line(arcGeo, jumpArcMat);
   jumpArc.userData.noInk = true;
-  scene.add(jumpArc);
+  group.add(jumpArc);
 
-  // Subtle focused golden pinpoint spark traveling smoothly along the micro-arc (crisp, zero round blob!)
   const sparkMat = new THREE.SpriteMaterial({
     map: blobTex,
     color: '#ffe092',
@@ -194,9 +221,8 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
   const sparkDot = new THREE.Sprite(sparkMat);
   sparkDot.scale.set(0.11, 0.11, 1);
   sparkDot.visible = false;
-  scene.add(sparkDot);
+  group.add(sparkDot);
 
-  // Subtle fine energy pulse gliding continuously along the active World Line fiber
   const flowBead = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: blobTex,
@@ -208,9 +234,8 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     })
   );
   flowBead.scale.set(0.14, 0.14, 1);
-  scene.add(flowBead);
+  group.add(flowBead);
 
-  // Deep cosmic starfield motes
   const dustCount = 420;
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
@@ -233,9 +258,8 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     })
   );
   dust.userData.noInk = true;
-  scene.add(dust);
+  group.add(dust);
 
-  // Subtle floating divergence numbers in deep void
   const divLabels = [
     { txt: '0.571046', pos: [-3.6, 1.9, -2.8] as const },
     { txt: '0.337187', pos: [1.8, -1.8, -2.2] as const },
@@ -255,13 +279,13 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     );
     sp.scale.set(1.45, 0.36, 1);
     sp.position.set(d.pos[0], d.pos[1], d.pos[2]);
-    scene.add(sp);
+    group.add(sp);
     return { sp, baseY: d.pos[1], phase: idx * 1.4 };
   });
 
   let activeIdx = 0;
   let nextIdx = 1;
-  let shiftProgress = 1; // 1 = settled, 0..1 = smooth 2-stage arc jump + directional wave propagation
+  let shiftProgress = 1;
   let autoTimer = 4.2;
 
   const triggerShift = () => {
@@ -290,8 +314,6 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
       }
     }
 
-    // Phase 1 (0..0.34): crisp golden micro-arc leaps from activeIdx -> nextIdx
-    // Phase 2 (0.28..1.0): golden ignition wave propagates smoothly outward along the exact new strand while old strand cools!
     const arcT = clamp01(shiftProgress / 0.34);
     const waveT = clamp01((shiftProgress - 0.24) / 0.76);
     const coolT = clamp01((shiftProgress - 0.12) / 0.72);
@@ -319,11 +341,9 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
       }
     });
 
-    // Subtle traveling energy bead gliding smoothly along the active strand
     const activeCurve = heroStrands[shiftProgress < 0.45 ? activeIdx : nextIdx].curve;
     flowBead.position.copy(activeCurve.getPoint((elapsed * 0.2) % 1));
 
-    // Precision micro-arc & tiny crisp spark during Phase 1 leap (zero whiteout!)
     if (shiftProgress < 0.42) {
       const pA = heroStrands[activeIdx].curve.getPoint(0.5);
       const pB = heroStrands[nextIdx].curve.getPoint(0.5);
@@ -353,5 +373,26 @@ export function createWorldLineSet(): InteractiveWorldLineSet {
     }
   };
 
-  return { scene, triggerShift, update };
+  return {
+    id: 'worldline',
+    group,
+    anchor: new THREE.Vector3(...WORLD_ANCHORS.worldline),
+    localLights: [],
+    interiorGroup: group,
+    cullRadius: 95,
+    atmosphere: {
+      fogColor: '#060913',
+      fogNear: 18,
+      fogFar: 90,
+      keyColor: '#98c4f5',
+      keyIntensity: 0.4,
+      keyOffset: [0, 12, 12],
+      hemiSky: '#2a4068',
+      hemiGround: '#080c18',
+      hemiIntensity: 0.45,
+      shadowSpan: 24,
+    },
+    triggerShift,
+    update,
+  };
 }

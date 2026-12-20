@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 export const INK = {
-  color: new THREE.Color('#23161c'),
+  color: new THREE.Color('#18181c'),
   enabled: false,
 };
 

@@ -15,7 +15,6 @@ import {
   aiMetalMat,
   aiTokyoFacadeMat,
   aiTokyoRoadMat,
-  loadAkibaSkyTexture,
 } from '../aiMaterials';
 import type { AkibaMoodId } from '../scenes';
 import {
@@ -24,76 +23,19 @@ import {
   createTactilePavingTex,
   createTrainDestTex,
 } from '../textures';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveAkihabaraSet {
-  scene: THREE.Scene;
+export interface InteractiveAkihabaraSet extends WorldZone {
   update: (mood: AkibaMoodId, elapsed: number) => void;
 }
 
-export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAkihabaraSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#92c0e6');
-  scene.fog = new THREE.Fog('#dec6b2', 68, 250);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.64;
-  }
-
-  // --- 1. Expansive AI-Generated Late-Afternoon Akihabara Summer Sky Panorama ---
-  const skyTex = loadAkibaSkyTexture();
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      uSkyTex: { value: skyTex },
-      uTint: { value: new THREE.Color('#ffffff') },
-      uWwiii: { value: 0.0 },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uSkyTex;
-      uniform vec3 uTint;
-      uniform float uWwiii;
-      varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        float az = atan(d.x, -d.z + 1e-5);
-        float u = clamp(0.5 + az / 2.25, 0.01, 0.99);
-        float v = clamp(d.y * 1.48 + 0.08, 0.02, 0.98);
-        vec3 texCol = texture2D(uSkyTex, vec2(u, v)).rgb;
-        float zenith = smoothstep(0.58, 0.92, d.y);
-        vec3 col = mix(texCol, vec3(0.08, 0.30, 0.62), zenith);
-        if (d.y < 0.0) {
-          col = mix(col, vec3(0.46, 0.45, 0.50), clamp(-d.y * 4.0, 0.0, 1.0));
-        }
-        col *= uTint;
-
-        if (uWwiii > 0.01) {
-          float luma = dot(texCol, vec3(0.299, 0.587, 0.114));
-          vec3 slate = mix(vec3(0.14, 0.20, 0.28), vec3(0.32, 0.40, 0.50), luma);
-          float dy1 = (d.y - 0.03) * 9.5;
-          float dy2 = (d.y - 0.09) * 4.5;
-          float fireBand = exp(-(dy1 * dy1)) * (1.0 - smoothstep(0.0, 1.3, abs(az)));
-          float emberGlow = exp(-(dy2 * dy2)) * (1.0 - smoothstep(0.1, 1.8, abs(az)));
-          vec3 wwiiiCol = slate + vec3(1.15, 0.32, 0.06) * fireBand * 1.35 + vec3(0.62, 0.16, 0.04) * emberGlow;
-          col = mix(col, wwiiiCol, uWwiii);
-        }
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(280, 36, 18), skyMat);
-  skyDome.frustumCulled = false;
-  skyDome.renderOrder = -10;
-  skyDome.userData.noInk = true;
-  scene.add(skyDome);
+export function createAkihabaraSet(_envMap: THREE.Texture | null): InteractiveAkihabaraSet {
+  const group = new THREE.Group();
+  group.name = 'AkihabaraChuoDoriZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.akihabara);
+  group.position.copy(anchor);
+  const scene = group;
 
   // --- 2. Photorealistic Materials for Urban Concrete, Steel, Roads & Sidewalks ---
   const b = new Builder();
@@ -549,23 +491,13 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
     scene.add(strip);
   }
 
-  // Vast urban ground plane & real-life photographic Tokyo asphalt road surface!
-  const cityGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 260),
-    aiTokyoRoadMat(16, 18, '#7a8088')
-  );
-  cityGround.rotation.x = -Math.PI / 2;
-  cityGround.position.set(0, ROAD_Y - 0.04, -55);
-  cityGround.receiveShadow = true;
-  cityGround.userData.noInk = true;
-  scene.add(cityGround);
-
+  // High-detail Chuo-dori foreground road apron cleanly layered over AkihabaraCity street (Y = 0.00)
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(18.2, 230),
-    aiTokyoRoadMat(3.4, 28.0, '#c2c7ce')
+    new THREE.PlaneGeometry(18.0, 128),
+    aiTokyoRoadMat(3.4, 16.0, '#c2c7ce')
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, ROAD_Y, -55);
+  road.position.set(0, ROAD_Y + 0.028, -42);
   road.receiveShadow = true;
   road.userData.noInk = true;
   scene.add(road);
@@ -599,21 +531,7 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
   });
   scene.add(marksGroup);
 
-  // --- 8. Iconic 1962 Radio Kaikan Building (Photorealistic Showa Ceramic Tile + Detailed Storefront & Rooftop!) ---
-  const rkGroup = new THREE.Group();
-  rkGroup.position.set(22.2, ROAD_Y, -31.0);
-  rkGroup.rotation.y = -0.1;
-
-  const rkTileMat = aiAkibaTileMat(4.5, 7, '#f2e8d4');
-  const rkBody = new THREE.Mesh(new THREE.BoxGeometry(13.6, 23.6, 11.4), rkTileMat);
-  rkBody.position.set(0, 11.8, 0);
-  rkBody.castShadow = true;
-  rkBody.receiveShadow = true;
-  rkGroup.add(rkBody);
-
-  const rkTrim = new Builder();
-  const rkConcrete = aiConcreteWallMat(2, 1, '#b6aa98', 0.03);
-  const rkDark = aiMetalMat(1, 1, '#4c5460', 0.42, 0.6);
+  // Expanded authentic 2010 8F Radio Kaikan now lives at X[+16,+64], Z[+24,+72] in AkihabaraCity.ts (with 8F HallwaySet & crashed FG204)!
   const winGlass = new THREE.MeshPhysicalMaterial({
     color: '#233f5a',
     roughness: 0.08,
@@ -626,49 +544,6 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
     emissiveIntensity: 0.58,
     roughness: 0.2,
   });
-
-  // Ground-floor glass retail arcade + awning canopy
-  rkTrim.box(13.8, 3.6, 11.6, rkConcrete, 0, 1.8, 0, 0.02);
-  rkTrim.box(12.2, 2.8, 0.2, shopGlassMat, 0, 1.5, 5.82, 0.01);
-  rkTrim.box(13.6, 0.26, 1.6, flatPaint('#8c2020', 0.55), 0, 3.45, 6.2, 0.02);
-
-  for (let floor = 0; floor < 6; floor++) {
-    const fy = 5.4 + floor * 2.98;
-    rkTrim.box(14.0, 0.34, 11.8, rkConcrete, 0, fy - 1.22, 0, 0.02);
-    for (let col = 0; col < 5; col++) {
-      const wx = -4.8 + col * 2.4;
-      const lit = (floor + col * 3) % 4 === 0;
-      rkTrim.box(1.72, 1.68, 0.16, rkDark, wx, fy, 5.72, 0.02);
-      rkTrim.box(1.54, 1.48, 0.08, lit ? winWarmLit : winGlass, wx, fy, 5.78, 0.01);
-    }
-  }
-  rkTrim.box(14.1, 0.78, 11.9, rkConcrete, 0, 23.8, 0, 0.04);
-  rkTrim.box(5.0, 3.1, 4.4, rkConcrete, 2.4, 25.4, -1.2, 0.05);
-  rkTrim.box(0.26, 4.4, 0.26, darkMetal, -4.6, 26.0, 4.6, 0.02);
-  rkTrim.box(0.26, 4.4, 0.26, darkMetal, 4.6, 26.0, 4.6, 0.02);
-  rkGroup.add(rkTrim.done(true));
-
-  const rkSignTex = createBillboardTex({
-    title: 'RADIO KAIKAN',
-    sub: 'AKIHABARA // EST. 1962',
-    bg: '#9c191e',
-    fg: '#ffffff',
-    accent: '#ffdb5c',
-    vertical: false,
-  });
-  const rkSign = new THREE.Mesh(
-    new THREE.BoxGeometry(11.4, 3.2, 0.6),
-    new THREE.MeshStandardMaterial({
-      map: rkSignTex,
-      emissive: '#e63a35',
-      emissiveMap: rkSignTex,
-      emissiveIntensity: 0.22,
-      roughness: 0.45,
-    })
-  );
-  rkSign.position.set(0, 26.2, 4.8);
-  rkGroup.add(rkSign);
-  scene.add(rkGroup);
 
   // --- 9. EXPANDED PHOTOREALISTIC AKIHABARA COMMERCIAL SKYLINE (24+ REALISTIC TOKYO BUILDINGS!) ---
   interface BuildingSpec {
@@ -684,7 +559,7 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
   }
 
   const buildings: BuildingSpec[] = [
-    // West Side of Chuo-dori (Foreground -> Midground -> Deep Horizon)
+    // West Side of Chuo-dori (Foreground -> Midground — BRAUNCRT placeholder removed, clear of SEGA towers & Chuo-Sobu!)
     {
       x: -21.5,
       z: 9.0,
@@ -704,17 +579,6 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
       tint: '#e4ddd2',
       awning: '#b82c26',
       sign: { title: 'AKIBATECH', sub: 'PC', bg: '#15468a', fg: '#ffffff', accent: '#54e2ff', side: 'right' },
-    },
-    {
-      x: -22.2,
-      z: -32.0,
-      w: 11.8,
-      h: 27.5,
-      d: 12.4,
-      tint: '#d6dce4',
-      awning: '#216e54',
-      isTile: true,
-      sign: { title: 'BRAUNCRT', sub: 'TV', bg: '#216e54', fg: '#fff4d6', accent: '#ffd359', side: 'right' },
     },
     {
       x: -21.8,
@@ -744,21 +608,17 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
       tint: '#d8dee6',
       sign: { title: 'ANIMEWORLD', sub: 'SHOP', bg: '#6e2896', fg: '#ffffff', accent: '#ff78d4', side: 'right' },
     },
-    { x: -24.0, z: -106.0, w: 14.5, h: 38.0, d: 14.5, tint: '#c5d0dc' },
-    { x: -38.0, z: -18.0, w: 14.0, h: 28.0, d: 15.0, tint: '#cfd4dc' },
-    { x: -39.0, z: -44.0, w: 15.0, h: 33.0, d: 16.0, tint: '#d8d2c8' },
-    { x: -40.0, z: -76.0, w: 16.0, h: 40.0, d: 16.0, tint: '#c2ccd8' },
 
-    // East Side of Chuo-dori (Foreground -> Midground -> Deep Horizon, beside Radio Kaikan!)
+    // East Side of Chuo-dori (Clear of SERN Alley Z[14,20], Radio Kaikan Z[24,72], and Chuo-Sobu Z[-42,-20]!)
     {
       x: 21.5,
-      z: 9.5,
+      z: 6.5,
       w: 10.6,
       h: 19.0,
-      d: 12.0,
+      d: 10.4,
       tint: '#e2dcd0',
       awning: '#26664c',
-      sign: { title: 'MAYQUEEN', sub: 'CAFE', bg: '#b83268', fg: '#ffffff', accent: '#ffd4e8', side: 'left' },
+      sign: { title: 'RADIOCENTER', sub: 'PARTS', bg: '#b83268', fg: '#ffffff', accent: '#ffd4e8', side: 'left' },
     },
     {
       x: 21.4,
@@ -798,16 +658,6 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
       tint: '#dad6ce',
       sign: { title: 'YODOBASHI', sub: 'CAMERA', bg: '#1a2d5c', fg: '#ffffff', accent: '#f4c842', side: 'left' },
     },
-    { x: 24.0, z: -107.0, w: 14.5, h: 42.0, d: 15.0, tint: '#c4cfdc' },
-    { x: 38.5, z: -16.0, w: 14.0, h: 27.0, d: 15.0, tint: '#d4dae2' },
-    { x: 39.5, z: -46.0, w: 15.0, h: 35.0, d: 16.0, tint: '#dad4c8' },
-    { x: 40.5, z: -78.0, w: 16.0, h: 44.0, d: 16.0, tint: '#c0cbd8' },
-
-    // Distant Tokyo Horizon Skyline Backdrop Towers closing the far -Z vista realistically!
-    { x: -11.0, z: -128.0, w: 16.0, h: 48.0, d: 14.0, tint: '#b8c4d4' },
-    { x: 10.5, z: -134.0, w: 17.0, h: 52.0, d: 14.0, tint: '#bec8d4' },
-    { x: -34.0, z: -126.0, w: 18.0, h: 44.0, d: 15.0, tint: '#c0c8d2' },
-    { x: 35.0, z: -128.0, w: 18.0, h: 46.0, d: 15.0, tint: '#c4cad2' },
   ];
 
   const archDetail = new Builder();
@@ -993,30 +843,7 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
   contactShadow(scene, 0, ROAD_Y + 0.02, 2.0, 6.4, 18.0, 0.34, '#242a3b');
   inkOutline(scene, { width: 0.013, min: 0.8, max: 2.2 });
 
-  // --- 11. High-Contrast 4200K Late-Afternoon Sun + 6500K Sky Bounce ---
-  const hemi = new THREE.HemisphereLight('#8ec4ff', '#9c7d65', 0.88);
-  scene.add(hemi);
-
-  const sunKey = new THREE.DirectionalLight('#ffc884', 3.25);
-  sunKey.position.set(-34, 28, -22);
-  sunKey.target.position.set(2, 2, -16);
-  sunKey.castShadow = true;
-  sunKey.shadow.mapSize.set(2048, 2048);
-  sunKey.shadow.bias = -0.0005;
-  sunKey.shadow.camera.near = 2;
-  sunKey.shadow.camera.far = 140;
-  sunKey.shadow.camera.left = -46;
-  sunKey.shadow.camera.right = 46;
-  sunKey.shadow.camera.top = 42;
-  sunKey.shadow.camera.bottom = -26;
-  scene.add(sunKey, sunKey.target);
-
-  const skyBounce = new THREE.DirectionalLight('#8ac4ff', 1.02);
-  skyBounce.position.set(24, 16, 22);
-  scene.add(skyBounce);
-
   let isErased = false;
-  const rkSignMat = rkSign.material as THREE.MeshStandardMaterial;
 
   const update = (mood: AkibaMoodId, elapsed: number) => {
     ropeTime.value = elapsed;
@@ -1031,9 +858,6 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
         mat.emissiveMap = wantErased ? null : neonTex;
         mat.needsUpdate = true;
       });
-      rkSignMat.map = wantErased ? officeTex : rkSignTex;
-      rkSignMat.emissiveMap = wantErased ? null : rkSignTex;
-      rkSignMat.needsUpdate = true;
     }
 
     wwiiiGroup.visible = wantErased;
@@ -1045,46 +869,31 @@ export function createAkihabaraSet(envMap: THREE.Texture | null): InteractiveAki
     }
 
     if (mood === 'wwiii') {
-      skyMat.uniforms.uTint.value.set('#ffffff');
-      skyMat.uniforms.uWwiii.value = 1.0;
-      (scene.fog as THREE.Fog).color.set('#313948');
-      hemi.color.set('#6884a6');
-      hemi.groundColor.set('#282026');
-      hemi.intensity = 0.58;
-      sunKey.color.set('#8aa4c4');
-      sunKey.intensity = 0.82;
-      skyBounce.color.set('#f0521a');
-      skyBounce.intensity = 1.25;
-      rkSignMat.emissiveIntensity = 0.0;
       billboardEntries.forEach(({ mat }) => (mat.emissiveIntensity = 0.0));
     } else if (mood === 'twilight') {
-      skyMat.uniforms.uTint.value.set('#7a6a9c');
-      skyMat.uniforms.uWwiii.value = 0.0;
-      (scene.fog as THREE.Fog).color.set('#302b48');
-      hemi.color.set('#647ac4');
-      hemi.groundColor.set('#2c243d');
-      hemi.intensity = 0.55;
-      sunKey.color.set('#ff824a');
-      sunKey.intensity = 1.65;
-      skyBounce.color.set('#5fa4f5');
-      skyBounce.intensity = 0.85;
-      rkSignMat.emissiveIntensity = 1.35;
-      billboardEntries.forEach(({ mat }) => (mat.emissiveIntensity = 1.25));
+      billboardEntries.forEach(({ mat }) => (mat.emissiveIntensity = 1.42));
     } else {
-      skyMat.uniforms.uTint.value.set('#ffffff');
-      skyMat.uniforms.uWwiii.value = 0.0;
-      (scene.fog as THREE.Fog).color.set('#dec6b2');
-      hemi.color.set('#8ec4ff');
-      hemi.groundColor.set('#9c7d65');
-      hemi.intensity = 0.88;
-      sunKey.color.set('#ffc884');
-      sunKey.intensity = 3.25;
-      skyBounce.color.set('#8ac4ff');
-      skyBounce.intensity = 1.02;
-      rkSignMat.emissiveIntensity = 0.22;
-      billboardEntries.forEach(({ mat }) => (mat.emissiveIntensity = 0.28));
+      billboardEntries.forEach(({ mat }) => (mat.emissiveIntensity = 0.32));
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'akihabara',
+    group,
+    anchor,
+    localLights: [],
+    atmosphere: {
+      fogColor: '#383652',
+      fogNear: 180,
+      fogFar: 1450,
+      keyColor: '#ffad74',
+      keyIntensity: 2.2,
+      keyOffset: [-95, 78, 65],
+      hemiSky: '#7a8ec2',
+      hemiGround: '#322b3e',
+      hemiIntensity: 0.72,
+      shadowSpan: 120,
+    },
+    update,
+  };
 }

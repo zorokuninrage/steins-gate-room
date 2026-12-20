@@ -20,7 +20,6 @@ import {
   aiTokyoRoadMat,
   aiWallMat,
   aiWoodMat,
-  loadAkibaSkyTexture,
 } from '../aiMaterials';
 import type { ShrineMoodId } from '../scenes';
 import {
@@ -29,9 +28,10 @@ import {
   createLotteryTicketTex,
   createPagerScreenTex,
 } from '../textures';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 
-export interface InteractiveShrineSet {
-  scene: THREE.Scene;
+export interface InteractiveShrineSet extends WorldZone {
   update: (mood: ShrineMoodId, elapsed: number) => void;
 }
 
@@ -331,26 +331,12 @@ function createFallenLeavesDecalTex(withMoss: boolean): THREE.CanvasTexture {
   return tex;
 }
 
-export function createShrineSet(envMap: THREE.Texture | null): InteractiveShrineSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#9ac2e6');
-  scene.fog = new THREE.Fog('#c8d8e6', 32, 118);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.56;
-  }
-
-  // --- 1. Bright Akihabara Summer Sky Dome ---
-  const skyTex = loadAkibaSkyTexture();
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: skyTex,
-    color: '#ffffff',
-    side: THREE.BackSide,
-    fog: false,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(165, 36, 20), skyMat);
-  skyDome.userData.noInk = true;
-  scene.add(skyDome);
+export function createShrineSet(_envMap: THREE.Texture | null): InteractiveShrineSet {
+  const group = new THREE.Group();
+  group.name = 'YanabayashiShrineZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.shrine);
+  group.position.copy(anchor);
+  const scene = group;
 
   // --- 2. Photorealistic PBR Materials ---
   // Larger macro gravel UV scale (3.4x3.4 instead of 9.5x9.5) eliminates any repeating circular tile grid!
@@ -1309,26 +1295,18 @@ export function createShrineSet(envMap: THREE.Texture | null): InteractiveShrine
 
   inkOutline(scene, { width: 0.011, min: 0.8, max: 2.2 });
 
-  // --- 13. Blender-Grade Afternoon Daylight vs. Rewind Twilight Lighting ---
-  const hemi = new THREE.HemisphereLight('#b2d4f5', '#7e6348', 0.88);
-  scene.add(hemi);
-
-  const sunKey = new THREE.DirectionalLight('#fff0d2', 2.95);
-  sunKey.position.set(16.0, 22.0, 14.5);
-  sunKey.castShadow = true;
-  sunKey.shadow.mapSize.set(2048, 2048);
-  sunKey.shadow.bias = -0.0004;
-  sunKey.shadow.camera.near = 2;
-  sunKey.shadow.camera.far = 70;
-  sunKey.shadow.camera.left = -22;
-  sunKey.shadow.camera.right = 22;
-  sunKey.shadow.camera.top = 22;
-  sunKey.shadow.camera.bottom = -18;
-  scene.add(sunKey);
-
-  const woodBounce = new THREE.PointLight('#ffca88', 1.55, 12.0, 1.5);
+  // --- 13. Shrine Practical Lights (Global Sky, Fog, Key & Hemi owned by SceneEngine) ---
+  const woodBounce = new THREE.PointLight('#ffca88', 1.25, 12.0, 1.5);
   woodBounce.position.set(0, 2.85, HZ + 2.4);
   scene.add(woodBounce);
+
+  const localLights: THREE.Light[] = [
+    woodBounce,
+    chochinLight,
+    pagerLight,
+    phoneLight,
+    ...toroLights,
+  ];
 
   const update = (mood: ShrineMoodId, elapsed: number) => {
     chochinPivot.rotation.z = Math.sin(elapsed * 1.45) * 0.14;
@@ -1340,14 +1318,6 @@ export function createShrineSet(envMap: THREE.Texture | null): InteractiveShrine
     pagerLight.intensity = buzzWindow ? 1.35 : 0.45;
 
     if (mood === 'rewind') {
-      scene.background = new THREE.Color('#273140');
-      (scene.fog as THREE.Fog).color.set('#2c3747');
-      skyMat.color.set('#465872');
-      hemi.color.set('#6f88a8');
-      hemi.groundColor.set('#272d38');
-      hemi.intensity = 0.54;
-      sunKey.color.set('#90aed4');
-      sunKey.intensity = 0.92;
       woodBounce.intensity = 0.42;
       shojiMat.emissiveIntensity = 0.85;
       officeShojiMat.emissiveIntensity = 0.82;
@@ -1359,14 +1329,6 @@ export function createShrineSet(envMap: THREE.Texture | null): InteractiveShrine
       phoneLight.intensity = 1.35;
       pollenMat.opacity = 0.22;
     } else {
-      scene.background = new THREE.Color('#9ac2e6');
-      (scene.fog as THREE.Fog).color.set('#c8d8e6');
-      skyMat.color.set('#ffffff');
-      hemi.color.set('#b2d4f5');
-      hemi.groundColor.set('#7e6348');
-      hemi.intensity = 0.88;
-      sunKey.color.set('#fff0d2');
-      sunKey.intensity = 2.65;
       woodBounce.intensity = 0.75;
       shojiMat.emissiveIntensity = 0.05;
       officeShojiMat.emissiveIntensity = 0.08;
@@ -1380,5 +1342,24 @@ export function createShrineSet(envMap: THREE.Texture | null): InteractiveShrine
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'shrine',
+    group,
+    anchor,
+    localLights,
+    cullRadius: 65,
+    atmosphere: {
+      fogColor: '#c8d8e6',
+      fogNear: 120,
+      fogFar: 980,
+      keyColor: '#fff0d2',
+      keyIntensity: 2.7,
+      keyOffset: [18.0, 26.0, 16.5],
+      hemiSky: '#b2d4f5',
+      hemiGround: '#7e6348',
+      hemiIntensity: 0.82,
+      shadowSpan: 24,
+    },
+    update,
+  };
 }

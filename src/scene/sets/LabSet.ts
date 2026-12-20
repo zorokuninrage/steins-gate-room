@@ -10,7 +10,9 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { inkOutline } from '../../kit/ink';
 import { Builder, Ropes, flatPaint, ropeMat, roundedBox } from '../../kit/painted';
 import { contactShadow, getBlobTex } from '../../kit/sky';
-import { aiMetalMat, aiSofaFabricMat, aiWallMat, aiWoodMat, loadAkibaSkyTexture } from '../aiMaterials';
+import { aiMetalMat, aiSofaFabricMat, aiWallMat, aiWoodMat } from '../aiMaterials';
+import { WORLD_ANCHORS } from '../worldCoords';
+import type { WorldZone } from '../worldTypes';
 import {
   buildChairWithLabCoat,
   buildClutteredBookshelf,
@@ -53,19 +55,19 @@ import {
   createWhiteboardTex,
 } from '../textures';
 
-export interface InteractiveLabSet {
-  scene: THREE.Scene;
+export interface InteractiveLabSet extends WorldZone {
   update: (mood: LabMoodId, elapsed: number) => void;
+  setIbnVisible: (visible: boolean) => void;
 }
 
-export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#1a1b20');
-  scene.fog = new THREE.Fog('#1a1b20', 12.5, 30);
-  if (envMap) {
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.24;
-  }
+export function createLabSet(_envMap: THREE.Texture | null): InteractiveLabSet {
+  const group = new THREE.Group();
+  group.name = 'Lab2FZone';
+  const anchor = new THREE.Vector3(...WORLD_ANCHORS.braun2F);
+  group.position.copy(anchor);
+  const scene = group;
+  const cutawayWalls: THREE.Object3D[] = [];
+  const cutawayRoom = new Builder();
 
   // --- 1. Authentic 2-Room Showa Apartment Architecture (Zero Dark Wainscoting!) ---
   const room = new Builder();
@@ -86,11 +88,11 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
 
   // Exposed Structural Concrete Perimeter Ceiling Beams & Corner Column (SIGNATURE REFERENCE DETAIL!)
   room.box(6.95, 0.3, 0.32, concreteBeam, -0.02, 2.8, -2.8, 0.01); // back wall top beam
-  room.box(10.6, 0.3, 0.32, concreteBeam, 1.85, 2.8, 3.47, 0.01); // opposite (+Z) wall top beam across both rooms
+  cutawayRoom.box(10.6, 0.3, 0.32, concreteBeam, 1.85, 2.8, 3.47, 0.01); // opposite (+Z) wall top beam across both rooms
   room.box(0.3, 0.3, 6.62, concreteBeam, -3.26, 2.8, 0.3, 0.01); // left window top beam
   room.box(0.32, 0.3, 6.62, concreteBeam, 3.35, 2.8, 0.3, 0.01); // partition arch top beam
   room.box(0.42, 2.95, 0.42, concreteBeam, 3.35, 1.475, -2.74, 0.012); // structural corner column right of fridge
-  room.box(0.38, 2.95, 0.38, concreteBeam, 3.35, 1.475, 3.43, 0.012); // matching opposite corner column
+  cutawayRoom.box(0.38, 2.95, 0.38, concreteBeam, 3.35, 1.475, 3.43, 0.012); // matching opposite corner column
   room.box(3.8, 0.3, 0.32, concreteBeam, 5.2, 2.8, -2.8, 0.01); // back dev room beam
 
   // Back Wall of Lounge (z = -2.95) with recessed Genkan Entryway Opening (x = -3.05..-2.18, y = 0..2.18)
@@ -141,11 +143,11 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
   // Back Development / Experiment Room Walls (x = +3.35..+7.1, z = -2.95..+3.62)
   room.box(3.85, 2.95, 0.14, plasterBackRoom, 5.22, 1.475, -2.95, 0.006); // dev room back wall
   room.box(0.14, 2.95, 6.66, plasterBackRoom, 7.1, 1.475, 0.3, 0.006); // dev room far-right wall
-  room.box(6.8, 2.95, 0.14, plasterWall, -0.02, 1.475, 3.62, 0.006); // Lounge opposite (+Z) wall
-  room.box(3.85, 2.95, 0.14, plasterBackRoom, 5.22, 1.475, 3.62, 0.006); // Dev Room opposite (+Z) wall
+  cutawayRoom.box(6.8, 2.95, 0.14, plasterWall, -0.02, 1.475, 3.62, 0.006); // Lounge opposite (+Z) wall
+  cutawayRoom.box(3.85, 2.95, 0.14, plasterBackRoom, 5.22, 1.475, 3.62, 0.006); // Dev Room opposite (+Z) wall
   room.box(3.75, 0.11, 0.026, trimWood, 5.22, 0.055, -2.87, 0.004);
   room.box(0.026, 0.11, 6.54, trimWood, 7.02, 0.055, 0.3, 0.004);
-  room.box(10.4, 0.11, 0.026, trimWood, 1.85, 0.055, 3.54, 0.004); // opposite (+Z) baseboard
+  cutawayRoom.box(10.4, 0.11, 0.026, trimWood, 1.85, 0.055, 3.54, 0.004); // opposite (+Z) baseboard
 
   // Back Dev Room Ceiling Fluorescent Fixture
   room.box(0.18, 0.055, 1.38, aiMetalMat(1, 1, '#a4abb5', 0.4, 0.6), 5.05, 2.86, -0.35, 0.008);
@@ -176,6 +178,9 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
   room.box(0.62, 0.56, 0.54, aiWoodMat(1.4, 1.2, '#8f6c48', 0.8), 6.26, 0.28, 0.95, 0.01);
 
   scene.add(room.done(true));
+  const cutawayWallMesh = cutawayRoom.done(true);
+  scene.add(cutawayWallMesh);
+  cutawayWalls.push(cutawayWallMesh);
 
   // --- 2. Genkan Entryway Pulled-Left Cream Curtain ---
   const entryCurtainGroup = new THREE.Group();
@@ -216,32 +221,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
     scene.add(slat);
   }
 
-  // Exterior Akihabara summer sky, distant neighboring rooftop silhouettes & utility wires visible through the left window!
-  const winGlowMat = new THREE.MeshBasicMaterial({ map: loadAkibaSkyTexture(), color: '#fff3da' });
-  const winGlow = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 3.2), winGlowMat);
-  winGlow.rotation.y = Math.PI / 2;
-  winGlow.position.set(-4.9, 1.85, -0.55);
-  winGlow.userData.noInk = true;
-  scene.add(winGlow);
-
-  // Neighboring Akihabara concrete building facades & criss-crossing overhead power lines outside window
-  const extGroup = new THREE.Group();
-  const extBldgMat = flatPaint('#6f7480', 0.85);
-  const extBldg2 = flatPaint('#857f74', 0.85);
-  const extB1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.6, 1.5), extBldgMat);
-  extB1.position.set(-4.35, 1.15, -1.75);
-  const extB2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 1.7), extBldg2);
-  extB2.position.set(-4.45, 0.95, 0.52);
-  extGroup.add(extB1, extB2);
-  const extWireMat = flatPaint('#252830', 0.7);
-  for (let w = 0; w < 3; w++) {
-    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 4.4, 6), extWireMat);
-    wire.rotation.set(Math.PI / 2 + 0.08 * (w - 1), 0, 0);
-    wire.position.set(-3.92, 1.65 + w * 0.24, -0.55);
-    wire.userData.noInk = true;
-    extGroup.add(wire);
-  }
-  scene.add(extGroup);
+  // -X window opens directly onto the unified 1.2km Akihabara city (Junk Street / Horin Park)!
 
   // Subtle physical window glass pane with realistic golden reflection sheen
   const winGlass = new THREE.Mesh(
@@ -522,26 +502,25 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
   const floorCables = buildDuctTapedFloorCables();
   scene.add(floorCables);
 
-  // --- 4B. OPPOSITE (+Z) LOUNGE WALL FURNISHINGS (Canon 360° Interior Facing the Green Sofa!) ---
-  // Center: Mr. Braun's 21" CRT Television + dark-oak media console + VCR/Famicom + Rai-Net poster
+  // --- 4B. OPPOSITE (+Z) LOUNGE WALL FURNISHINGS (Grouped in cutawayWalls so CrossSection peels cleanly away!) ---
+  const cutawayFurnishings = new THREE.Group();
   const braunTv = buildBraunTvMediaWall();
   braunTv.group.position.set(-0.25, 0, 3.28);
-  scene.add(braunTv.group);
+  cutawayFurnishings.add(braunTv.group);
 
-  // Left of TV: Tall cluttered Future Gadget display bookshelf (#1 Bit Particle Gun, #2 Helicam, #6 Cyalume Saber, Upa, books)
   const gadgetShelf = buildFutureGadgetBookshelf();
   gadgetShelf.position.set(-1.96, 0, 3.35);
-  scene.add(gadgetShelf);
+  cutawayFurnishings.add(gadgetShelf);
 
-  // Front-left corner beside window pier: Standing Showa floor lamp + wall intercom & switch
   const cornerLamp = buildLeftCornerFloorLamp();
   cornerLamp.group.position.set(-2.98, 0, 3.08);
-  scene.add(cornerLamp.group);
+  cutawayFurnishings.add(cornerLamp.group);
 
-  // Right of TV: Mayuri's cosplay & sewing table (with iconic light-blue sunhat!) + Showa wooden wardrobe closet
   const mayuriCorner = buildMayuriClosetAndCrafting();
   mayuriCorner.position.set(2.02, 0, 3.27);
-  scene.add(mayuriCorner);
+  cutawayFurnishings.add(mayuriCorner);
+  scene.add(cutawayFurnishings);
+  cutawayWalls.push(cutawayFurnishings);
 
   // --- 5. ICONIC RIGHT PARTITION CURTAIN OPENING INTO BACK DEVELOPMENT ROOM ---
   const partitionCurtain = buildPartitionCurtain(2.68, 4.1);
@@ -674,10 +653,10 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
   standingFan.group.rotation.y = -0.82;
   scene.add(standingFan.group);
 
-  // Back Development Room opposite (+Z) wall: Electronics soldering & prototyping bench + oscilloscope + pegboard + metal locker
+  // Back Development Room opposite (+Z) wall: placed in cutawayWalls so CrossSection reveals PhoneWave #8 cleanly!
   const devElectronics = buildDevElectronicsBench();
   devElectronics.group.position.set(5.26, 0, 3.22);
-  scene.add(devElectronics.group);
+  cutawayFurnishings.add(devElectronics.group);
 
   // Deep grounded floor contact shadows (0.55–0.65) directly beneath sofa, table, fridge, boxes & shelving
   contactShadow(scene, -0.22, 0.004, -2.35, 1.36, 0.58, 0.64); // green sofa
@@ -743,74 +722,55 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
   // Optional Cel Ink outline layer (respects INK.enabled — off by default in Realistic PBR mode)
   inkOutline(scene, { width: 0.0085, min: 0.8, max: 2.2 });
 
-  // --- 7. Dramatic 3800K Raking Left-Window Sunlight, Soft RectAreaLights & Deep Shadow Falloff ---
+  // --- 7. Interior Motivated RectAreaLights & Practical PointLights (Global Key + Hemi owned by SceneEngine!) ---
   RectAreaLightUniformsLib.init();
 
-  // Flat ambient/hemisphere fill cut ~35% so Room 201 has deep afternoon contrast & crisp GTAO corners
-  const hemi = new THREE.HemisphereLight('#9ab4d4', '#382718', 0.14);
-  scene.add(hemi);
-
-  // Warm 3800K golden-hour sun aimed cleanly through the left window opening (x=-3.4, y=0.92..2.52, z=-2.1..+1.0)
-  // so direct sunlight rakes diagonally across the green sofa, tatami coffee table & oak floorboards with real shadow falloff!
-  const sunKey = new THREE.DirectionalLight('#ffc270', 4.6);
-  sunKey.position.set(-7.1, 3.85, 0.85);
-  sunKey.target.position.set(0.3, -0.15, -1.95);
-  sunKey.castShadow = true;
-  sunKey.shadow.mapSize.set(2048, 2048);
-  sunKey.shadow.bias = -0.0005;
-  sunKey.shadow.normalBias = 0.012;
-  sunKey.shadow.camera.near = 1;
-  sunKey.shadow.camera.far = 17;
-  sunKey.shadow.camera.left = -5.2;
-  sunKey.shadow.camera.right = 5.6;
-  sunKey.shadow.camera.top = 4.4;
-  sunKey.shadow.camera.bottom = -3.4;
-  scene.add(sunKey, sunKey.target);
-
-  // Soft rectangular afternoon window area light matching the left venetian-blind aperture (3.05m x 1.55m)
-  // Casts true soft rectangular highlights across the honey-oak floorboards, coffee table & counter surfaces!
   const windowAreaLight = new THREE.RectAreaLight('#ffc77d', 4.2, 3.05, 1.55);
   windowAreaLight.position.set(-3.26, 1.72, -0.55);
   windowAreaLight.lookAt(0.45, 0.95, -0.55);
   scene.add(windowAreaLight);
 
-  // Overhead fluorescent tube area light inside Back Development Room (gives soft linear sheen on benches & gear)
   const devFluorAreaLight = new THREE.RectAreaLight('#d2f8ee', 2.0, 0.24, 1.32);
   devFluorAreaLight.position.set(5.05, 2.76, -0.35);
   devFluorAreaLight.lookAt(5.05, 0.0, -0.35);
   scene.add(devFluorAreaLight);
 
-  // Overhead lounge ceiling fixture area light (subtle warm fill in golden afternoon, bright in fluorescent mood)
   const loungeCeilingAreaLight = new THREE.RectAreaLight('#ffe8c4', 0.35, 0.72, 0.72);
   loungeCeilingAreaLight.position.set(0.1, 2.66, -0.25);
   loungeCeilingAreaLight.lookAt(0.1, 0.0, -0.25);
   scene.add(loungeCeilingAreaLight);
 
-  // Restrained warm bounce (~35% lower) so shadowed corners retain authentic Blender-EEVEE depth
-  const loungeFill = new THREE.PointLight('#ffe5be', 0.22, 8.8, 1.65);
+  const loungeFill = new THREE.PointLight('#ffe5be', 0.28, 8.8, 1.65);
   loungeFill.position.set(0.15, 2.45, 0.4);
   scene.add(loungeFill);
 
-  // Cool dim fluorescent overhead inside Back Development Room (gives authentic darker contrast behind curtain!)
   const devOverhead = new THREE.PointLight('#d4f5ee', 0.68, 8.2, 1.5);
   devOverhead.position.set(5.1, 2.58, -0.35);
   scene.add(devOverhead);
 
-  // Soft task light over the Dev Room electronics soldering bench & tool pegboard
   const devBenchFill = new THREE.PointLight('#ffe8c6', 0.58, 4.8, 1.6);
   devBenchFill.position.set(5.26, 2.15, 2.45);
   scene.add(devBenchFill);
 
-  // Subtle cool fill near genkan & left corner (deeply restrained for strong sunlit/shadow falloff)
-  const coolFill = new THREE.DirectionalLight('#84a8d8', 0.11);
-  coolFill.position.set(-4.2, 2.2, 3.8);
-  scene.add(coolFill);
-
-  // Stark 5200K hallway fluorescent backlight pouring through genkan doorway during SERN Raid mood (Shot 4A)
   const raidHallLight = new THREE.SpotLight('#e2f2ff', 0, 11.0, Math.PI * 0.32, 0.55, 1.2);
   raidHallLight.position.set(-2.62, 1.98, -3.95);
   raidHallLight.target.position.set(-0.6, 0.45, -0.6);
   scene.add(raidHallLight, raidHallLight.target);
+
+  const localLights: THREE.Light[] = [
+    windowAreaLight,
+    devFluorAreaLight,
+    loungeCeilingAreaLight,
+    loungeFill,
+    devOverhead,
+    devBenchFill,
+    raidHallLight,
+    crt.crtLight,
+    deskPhone.screenLight,
+    braunTv.tvLight,
+    cornerLamp.lampLight,
+    devElectronics.scopeLight,
+  ];
 
   let isWorldlineB = false;
   const applyWorldline = (toB: boolean) => {
@@ -841,7 +801,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
     dustPoints.position.y = Math.sin(elapsed * 0.4) * 0.05;
     dustPoints.position.x = Math.cos(elapsed * 0.3) * 0.04;
 
-    scene.environmentIntensity = 0.30;
     applyWorldline(mood === 'worldlineB');
     streaksGroup.visible = false;
     raidPropsGroup.visible = mood === 'raid';
@@ -850,14 +809,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
 
     switch (mood) {
       case 'golden': {
-        scene.background = new THREE.Color('#1a1b20');
-        (scene.fog as THREE.Fog).color.set('#1a1b20');
-        scene.environmentIntensity = 0.16;
-        hemi.color.set('#9ab4d4');
-        hemi.groundColor.set('#382718');
-        hemi.intensity = 0.14;
-        sunKey.color.set('#ffc270'); // authentic warm 3800K late-afternoon raking sunlight
-        sunKey.intensity = 4.6;
         windowAreaLight.color.set('#ffc77d');
         windowAreaLight.intensity = 4.2;
         devFluorAreaLight.color.set('#d2f8ee');
@@ -865,14 +816,11 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         loungeCeilingAreaLight.color.set('#ffe8c4');
         loungeCeilingAreaLight.intensity = 0.35;
         loungeFill.color.set('#ffe4be');
-        loungeFill.intensity = 0.22;
+        loungeFill.intensity = 0.28;
         devOverhead.color.set('#b8e6de');
-        devOverhead.intensity = 0.55; // authentic darker dev room contrast behind partition curtain
+        devOverhead.intensity = 0.55;
         devFluorMat.color.set('#d2f0e8');
-        coolFill.color.set('#84a8d8');
-        coolFill.intensity = 0.11;
         crt.crtLight.intensity = 1.55;
-        winGlowMat.color.set('#fff0d0');
         sunPoolMat.color.set('#ffd488');
         sunPoolMat.opacity = 0.36;
         sunPool.visible = true;
@@ -890,13 +838,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         break;
       }
       case 'ignition': {
-        scene.background = new THREE.Color('#121622');
-        (scene.fog as THREE.Fog).color.set('#121622');
-        scene.environmentIntensity = 0.18;
-        hemi.color.set('#5880b5');
-        hemi.groundColor.set('#1b1f2c');
-        hemi.intensity = 0.2;
-        sunKey.intensity = 0.22;
         windowAreaLight.color.set('#4c6b9c');
         windowAreaLight.intensity = 0.65;
         devFluorAreaLight.color.set('#466878');
@@ -906,10 +847,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         loungeFill.intensity = 0.28;
         devOverhead.intensity = 0.16;
         devFluorMat.color.set('#38444e');
-        coolFill.color.set('#5eb4f0');
-        coolFill.intensity = 0.34;
         crt.crtLight.intensity = 1.5;
-        winGlowMat.color.set('#364460');
         sunPool.visible = false;
         pendantBulbMat.color.set('#4c525c');
         sunbeamGroup.visible = false;
@@ -923,14 +861,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         break;
       }
       case 'fluorescent': {
-        scene.background = new THREE.Color('#232833');
-        (scene.fog as THREE.Fog).color.set('#232833');
-        scene.environmentIntensity = 0.28;
-        hemi.color.set('#dbe8f2');
-        hemi.groundColor.set('#685442');
-        hemi.intensity = 0.44;
-        sunKey.color.set('#ffe2b8');
-        sunKey.intensity = 1.45;
         windowAreaLight.color.set('#ffebd0');
         windowAreaLight.intensity = 1.8;
         devFluorAreaLight.color.set('#e2fff6');
@@ -942,10 +872,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         devOverhead.color.set('#e2fff4');
         devOverhead.intensity = 1.75;
         devFluorMat.color.set('#f4fff9');
-        coolFill.color.set('#a8cef5');
-        coolFill.intensity = 0.44;
         crt.crtLight.intensity = 2.1;
-        winGlowMat.color.set('#ffebca');
         sunPoolMat.opacity = 0.22;
         sunPool.visible = true;
         pendantBulbMat.color.set('#f5fffc');
@@ -961,14 +888,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         break;
       }
       case 'surge': {
-        scene.background = new THREE.Color('#121a28');
-        (scene.fog as THREE.Fog).color.set('#121a28');
-        scene.environmentIntensity = 0.2;
         const pulse = 0.72 + 0.28 * Math.sin(elapsed * 8.5);
-        hemi.color.set('#74c8ff');
-        hemi.groundColor.set('#1a2234');
-        hemi.intensity = 0.25 + pulse * 0.14;
-        sunKey.intensity = 0.14;
         windowAreaLight.color.set('#386298');
         windowAreaLight.intensity = 0.55;
         devFluorAreaLight.color.set('#68dcff');
@@ -978,10 +898,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         loungeFill.intensity = 0.28;
         devOverhead.intensity = 0.18;
         devFluorMat.color.set('#303b4a');
-        coolFill.color.set('#7ceeff');
-        coolFill.intensity = 0.95 * pulse;
         crt.crtLight.intensity = 1.6;
-        winGlowMat.color.set('#2a3e5e');
         sunPool.visible = false;
         pendantBulbMat.color.set('#3d4c60');
         sunbeamGroup.visible = false;
@@ -998,15 +915,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         break;
       }
       case 'worldlineB': {
-        // Cool 6800K overcast Beta worldline shift
-        scene.background = new THREE.Color('#1d2735');
-        (scene.fog as THREE.Fog).color.set('#1d2735');
-        scene.environmentIntensity = 0.26;
-        hemi.color.set('#a8c8e8');
-        hemi.groundColor.set('#313e52');
-        hemi.intensity = 0.42;
-        sunKey.color.set('#b4d2f2');
-        sunKey.intensity = 1.85;
         windowAreaLight.color.set('#b8d6f6');
         windowAreaLight.intensity = 3.2;
         devFluorAreaLight.color.set('#cfe8ff');
@@ -1018,10 +926,7 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         devOverhead.color.set('#cfe6ff');
         devOverhead.intensity = 1.25;
         devFluorMat.color.set('#d8efff');
-        coolFill.color.set('#8cb8ed');
-        coolFill.intensity = 0.62;
         crt.crtLight.intensity = 1.9;
-        winGlowMat.color.set('#c4dceb');
         sunPoolMat.color.set('#b8d6f5');
         sunPoolMat.opacity = 0.26;
         sunPool.visible = true;
@@ -1036,15 +941,6 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         break;
       }
       case 'raid': {
-        // Shot 4A: Deep moonlit blue interior (6800K) + stark 5200K hallway fluorescent pouring through open genkan doorway
-        scene.background = new THREE.Color('#090e18');
-        (scene.fog as THREE.Fog).color.set('#090e18');
-        scene.environmentIntensity = 0.15;
-        hemi.color.set('#385a8f');
-        hemi.groundColor.set('#0e131e');
-        hemi.intensity = 0.13;
-        sunKey.color.set('#5888d4');
-        sunKey.intensity = 0.34;
         windowAreaLight.color.set('#3a62a0');
         windowAreaLight.intensity = 0.85;
         devFluorAreaLight.intensity = 0.0;
@@ -1054,11 +950,8 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
         devOverhead.color.set('#446e92');
         devOverhead.intensity = 0.12;
         devFluorMat.color.set('#202b36');
-        coolFill.color.set('#4c78c2');
-        coolFill.intensity = 0.12;
-        raidHallLight.intensity = 14.5 + Math.sin(elapsed * 7.5) * 0.35; // stark hallway fluorescent backlight buzz
+        raidHallLight.intensity = 14.5 + Math.sin(elapsed * 7.5) * 0.35;
         crt.crtLight.intensity = 1.05;
-        winGlowMat.color.set('#1e3152');
         sunPoolMat.color.set('#5c90e0');
         sunPoolMat.opacity = 0.14;
         sunPool.visible = true;
@@ -1076,5 +969,29 @@ export function createLabSet(envMap: THREE.Texture | null): InteractiveLabSet {
     }
   };
 
-  return { scene, update };
+  return {
+    id: 'lab',
+    group,
+    anchor,
+    localLights,
+    cutawayWalls,
+    interiorGroup: group,
+    cullRadius: 55,
+    atmosphere: {
+      fogColor: '#d99a6c',
+      fogNear: 120,
+      fogFar: 900,
+      keyColor: '#ffc270',
+      keyIntensity: 3.4,
+      keyOffset: [-9.5, 4.8, 1.2],
+      hemiSky: '#a8c2e2',
+      hemiGround: '#4a3826',
+      hemiIntensity: 0.34,
+      shadowSpan: 18,
+    },
+    update,
+    setIbnVisible: (visible: boolean) => {
+      ibn5100.visible = visible;
+    },
+  };
 }
